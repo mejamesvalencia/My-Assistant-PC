@@ -62,4 +62,4 @@ let noting = null;
 document.addEventListener('input', (e) => { const k = e.target.dataset.w; if (k === 'iq') IN.q = e.target.value; if (k === 'bnotes' && IN.b) { const b = IN.b; b.notes = e.target.value; clearTimeout(noting); noting = setTimeout(() => ma.briefSet({ name: b.name, notes: b.notes }), 400); } });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.w === 'iq') { e.preventDefault(); doAsk(); } });
 document.addEventListener('change', async (e) => { if (e.target.dataset.w === 'bnotes') { if (IN.b) await ma.briefSet({ name: IN.b.name, notes: IN.b.notes }); drawIns(); return; } if (e.target.dataset.w !== 'inote') return; const x = IN.list.find((y) => y.id === Number(e.target.dataset.v)); if (!x) return; const t = e.target.value.trim(), r = await ma.insNote({ key: x.a.job.key, text: t }); x.msg = r.error || ''; if (!r.error) { x.a.note = t; IN.copied = ''; IN.b = null; } drawIns(); });
-ma.onAsk((q) => { IN.tab = 'ask'; go('insights'); drawIns(); askQ(q); });
+ma.onAsk((q) => { ME.mode = 'work'; IN.tab = 'ask'; go('insights'); drawIns(); askQ(q); });

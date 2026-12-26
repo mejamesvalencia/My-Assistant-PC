@@ -1,4 +1,4 @@
-My Assistant for PC 0.10.0 - full source (26 Dec 2026)
+My Assistant for PC 0.11.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -38,3 +38,14 @@ D.activity(): project_time_entries, profiles, leave_records (dates only) and pro
 Timer of DGA app 0.3.10: only the first start and the save are kept. Hours close to start-to-save = exact times; fewer hours = "about ... between"; typed by an Admin = no times. pieces() is the only place to change when the new timer (My Day) can be read.
 Why late: where() gives each working day to one kind, by the most timer hours that day. The total is always the drafting days of the Timeline. Never write that one job delayed another.
 Kept on this PC: insights.json (notes per job and revision, brief notes per period, brief switches). Ctrl + Alt + A is registered only while Settings > Small Ask window is on.
+
+0.11.0: the Personal side, Connections and My PCs. src/me.js = its choices (personal.json), PIN, mode switch, daily paper, bill summary. ui/me.js = the pages (loaded before app.js, so nothing at its top level may use $ or app).
+Google sign-in (src/gauth.js): browser + PKCE, then the Firebase account of the Budget app. Setup = a Desktop app OAuth client (JSON) and google-services.json, which is found by itself in AndroidStudioProjects. Kept encrypted: gsetup.bin, gme.bin. Never in this repo.
+src/fire.js = Firestore over REST. The Firebase security rules always apply. src/budget.js = bills. A tick writes exactly what the Budget app writes (Recurringrepository.kt, writeChecked and writeRecord): the row, the expense by its recordMode ("always" when budgetMode is not off),
+billsFund, recurringActivity. If the Budget app changes that code, change pay() and unpay() too. A row is written only if nobody changed it in between. "Paid from" (stash) is not set from the PC. Undo works only for what was ticked here since the app was opened.
+src/personal.js = typed lines (English and Tagalog), agenda, payday plan; no AI. src/paper.js = one edition a day (edition.json): GMA News, Al Jazeera, MyAnimeList, YGOrganization, Cointelegraph, Open-Meteo, Frankfurter (ECB), CoinGecko. No keys. A source that fails is only left out. src/daybook.js = words, sayings, puzzles, PH holidays.
+ui/sheet.js draws the paper for the page and for print; ui/paper.html is the hidden print window that shrinks it to one A4 page. The font is Playfair Display SC (SIL Open Font License, ui/playfair-LICENSE.txt).
+My PCs: src/pcs.js (rules) and src/power.js (the only four commands). Never add /f, or a /t above 0, to shutdown.exe: both force programs closed. Before a shutdown every open window is asked WM_QUERYENDSESSION, then told WM_ENDSESSION false, so nothing closes; a "no" or no answer stops it.
+FOR THE PHONE APP, keep the same: users/{uid}/pcs/{pc} = name, on, allow, warn, seenAt, startedAt, version (on = "on" is true and seenAt is under 7 minutes old). users/{uid}/pcRequests/{id} = pc, act (sleep, shutdown, restart, lock), status "sent", note "", from ("your phone"), runAt (time or null), updatedAt.
+The PC then sets status: received, warning, ending, done, blocked (note = why), dropped (note = why). To cancel, set status "cancelled" while it is sent, received or warning. A request is dropped when it is over 2 minutes old by the server's clock. Both paths need security rules: only the person's own uid.
+Tests only: MA_FIRE, MA_G_AUTH, MA_G_TOKEN, MA_G_IDP, MA_G_SEC, MA_NEWS_URL, MA_PC_FAKE (writes the action to a file, runs nothing).

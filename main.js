@@ -1,7 +1,8 @@
-// My Assistant for PC 0.10.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
+// My Assistant for PC 0.11.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Money. Both > Connections, My PCs, Settings.
+// Work reads emails, quotes and folders, and never changes, moves or deletes those files. The Personal side is in src/me.js.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), I = require('./src/insights'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), I = require('./src/insights'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records'), Me = require('./src/me');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -115,7 +116,7 @@ function askWin() {
 }
 function setAsk() { globalShortcut.unregister(KEYS_); keyOk = true; if (S.get().ask) keyOk = globalShortcut.register(KEYS_, askWin); else if (small && !small.isDestroyed()) small.close(); }
 on('askClose', () => { if (small && !small.isDestroyed()) small.hide(); return { ok: true }; });
-on('askOpen', ({ q }) => { if (small && !small.isDestroyed()) small.hide(); showWin(); if (win && !win.isDestroyed()) win.webContents.send('ask', String(q || '').slice(0, 300)); return { ok: true }; });
+on('askOpen', ({ q }) => { if (small && !small.isDestroyed()) small.hide(); showWin(); Me.toWork(); if (win && !win.isDestroyed()) win.webContents.send('ask', String(q || '').slice(0, 300)); return { ok: true }; });
 on('history', () => Jobs.history());
 const places = async (id) => { const p = await D.full(id), m = p.partial_root && (!p.folder_path || !p.jip_path) ? await D.full(p.partial_root) : p; return { base: S.local(p.folder_path || m.folder_path), jip: S.local(p.jip_path || m.jip_path), saved: { project: !!(p.folder_path || m.folder_path), jip: !!(p.jip_path || m.jip_path) } }; };
 const typed = (root) => load('deadlines.json', {})[root] || {};
@@ -149,16 +150,18 @@ on('note', async ({ file, name, bytes, ask }) => {
   const m = readMail(bytes ? Buffer.from(bytes) : fs.readFileSync(file)), quotes = []; for (const p of m.pdfs) { if (!/quote|variation|\bAQ|_AQ|QN\d/i.test(p.name)) continue; let aq = nameInfo(p.name).aq; if (!aq) { try { aq = (await readQuote(p.data, p.name)).aq; } catch (_e) { /* named only */ } } quotes.push({ fileName: p.name, aq }); }
   let list = null, warn = ''; if ((await D.status()).on) { try { list = await D.projects(true); } catch (e) { warn = e.message; } } const r = checkNote(m, quotes, list); return { ...r, subject: m.subject, from: m.from, date: m.date, file: nm, warn };
 });
+// While something is being written, My PCs waits before it shuts this PC down.
+let writing = 0; const hard = async (fn) => { writing++; try { return await fn(); } finally { writing--; } };
 // Drafting Records. The Google key is kept encrypted by Windows, like the DGA sign-in. Everything about when and what to write is in src/book.js and src/records.js.
 const gk = () => store('google.bin');
 GS.init({ get: () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(gk()))); } catch (_e) { return null; } }, set: (v) => { if (!v) { fs.rmSync(gk(), { force: true }); return; } if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot encrypt the key on this PC, so it was not saved.'); fs.writeFileSync(gk(), safeStorage.encryptString(JSON.stringify(v))); } });
 Rec.init(() => load('records.json', {}), (v) => save('records.json', v), { need, test: () => S.get().test || S.clash(), tests: () => [...Jobs.list().items, ...Jobs.history()].filter((x) => x.test && x.kind === 'new' && x.projectId).map((x) => x.projectId) });
 on('rec', () => Rec.view()); on('recCheck', () => Rec.check()); on('recForget', () => Rec.forget()); on('recBack', () => Rec.back());
 on('recKey', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose the Google key file', filters: [{ name: 'Google key file', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return Rec.view(); if (fs.statSync(r.filePaths[0]).size > 20000) throw new Error('This is not the Google key file.'); return Rec.key(fs.readFileSync(r.filePaths[0], 'utf8')); });
-on('recLink', ({ url }) => Rec.link(url)); on('recMode', ({ mode }) => Rec.mode(mode)); on('recSince', ({ day }) => Rec.since(day)); on('recPart', ({ part, on: x }) => Rec.part(part, x)); on('recSkip', (a) => Rec.skip(a)); on('recSolve', (a) => Rec.solve(a));
-on('recAdd', ({ picks }) => { if (!Array.isArray(picks) || !picks.length || picks.length > 500) throw new Error('Nothing was chosen.'); return Rec.add(picks); });
+on('recLink', ({ url }) => Rec.link(url)); on('recMode', ({ mode }) => Rec.mode(mode)); on('recSince', ({ day }) => Rec.since(day)); on('recPart', ({ part, on: x }) => Rec.part(part, x)); on('recSkip', (a) => Rec.skip(a)); on('recSolve', (a) => hard(() => Rec.solve(a)));
+on('recAdd', ({ picks }) => { if (!Array.isArray(picks) || !picks.length || picks.length > 500) throw new Error('Nothing was chosen.'); return hard(() => Rec.add(picks)); });
 on('recOpen', async ({ tab, row }) => { await shell.openExternal(Rec.urlOf(tab, row)); return { ok: true }; });
-async function recTick() { try { const n = await Rec.tick(); if (n && S.get().rec) Note.pop('Drafting Records', `${n} line${n === 1 ? ' is' : 's are'} waiting for your OK.`, S.get().snd); if (win && !win.isDestroyed()) win.webContents.send('records'); } catch (e) { console.error('records', e.message); } }
+async function recTick() { try { const n = await hard(() => Rec.tick()); if (n && S.get().rec) Note.pop('Drafting Records', `${n} line${n === 1 ? ' is' : 's are'} waiting for your OK.`, S.get().snd); if (win && !win.isDestroyed()) win.webContents.send('records'); } catch (e) { console.error('records', e.message); } }
 function tick() {
   try {
     if (Jobs.list().items.some((x) => x.test && !x.check && x.status === 'waiting') && !(S.get().test && lockNow().ok)) Jobs.takeBack('Taken back: the DGA app closed, or Test was turned off, before it started. Nothing was changed.');
@@ -174,18 +177,19 @@ if (!app.requestSingleInstanceLock()) app.quit();
 const showWin = () => { if (win && !win.isDestroyed()) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } };
 app.setAppUserModelId('com.azvalencia.myassistant.pc'); // the same as appId, or Windows hides the notifications
 app.on('second-instance', showWin);
-app.on('before-quit', () => { quitting = true; try { Jobs.takeBack('Taken back: My Assistant was closed before the DGA app started it. Nothing was changed.'); } catch (_e) { /* not started yet */ } });
+app.on('before-quit', () => { quitting = true; try { Me.bye(); } catch (_e) { /* not started yet */ } try { Jobs.takeBack('Taken back: My Assistant was closed before the DGA app started it. Nothing was changed.'); } catch (_e) { /* not started yet */ } });
 app.whenReady().then(() => {
   Jobs.init(path.join(app.getPath('appData'), 'MyAssistant-DGA'), store('jobs.json'), store('history.json'));
   S.init(store('settings.json'), path.join(app.getPath('appData'), 'dga-drafting-app', 'prefs.json')); nativeTheme.themeSource = S.get().look;
   if (S.once('v050')) { startup(); Jobs.mark(Object.fromEntries(Jobs.list().items.map((x) => [x.id, { told: true, toldWait: true }]))); } // old jobs are not announced again
+  Me.init({ on, load, save, store, win: () => win, show: showWin, pop: (t, b) => Note.pop(t, b, S.get().snd), busy: () => writing > 0 || Jobs.list().items.some((x) => !x.check && x.status === 'working') });
   win = new BrowserWindow({ width: 1280, height: 900, minWidth: 980, minHeight: 640, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f5f7', title: 'My Assistant', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e) => e.preventDefault());
   U.init(app, (s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); }, () => S.get().auto);
   Note.init(showWin, () => { quitting = true; app.quit(); }); Note.setTray(S.get().tray);
   win.on('close', (e) => { if (quitting || !S.get().tray) return; e.preventDefault(); win.hide(); if (S.once('tray')) Note.pop('My Assistant is still running', 'It stays beside the clock. Right-click its icon to quit.', false); });
   win.on('closed', () => { quitting = true; if (small && !small.isDestroyed()) small.destroy(); }); setAsk(); app.on('will-quit', () => globalShortcut.unregisterAll());
-  win.on('query-session-end', () => { quitting = true; }); setInterval(tick, 3000); tick(); setTimeout(recTick, 20000); setInterval(recTick, 5 * 60000);
+  win.on('query-session-end', () => { quitting = true; }); win.on('session-end', () => Me.sessionEnd()); win.on('hide', () => Me.hidden()); win.webContents.once('did-finish-load', () => Me.start()); setInterval(tick, 3000); tick(); setTimeout(recTick, 20000); setInterval(recTick, 5 * 60000);
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());
