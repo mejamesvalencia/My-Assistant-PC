@@ -65,4 +65,4 @@ function history(list, revs, id, { moves, changes }) {
   changes.filter((c) => ids.includes(c.project_id)).forEach((c) => add(c.changed_at, String(c.action || '').replace(/^./, (a) => a.toUpperCase()) + tag(c.project_id) + (c.details ? ': ' + c.details : ''), c.changed_by_name, /due date|urgent|priority|\bJN\b|receive date|date sent|client approved|created the project|approval/i.test(c.action || '')));
   return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
-module.exports = { copies, leaves, counts, face, status, round, home, search, one, history, family, dig: D.dig };
+module.exports = { DR, copies, leaves, counts, face, status, round, home, search, one, history, family, dig: D.dig };

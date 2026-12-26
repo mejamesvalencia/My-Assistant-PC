@@ -1,8 +1,8 @@
 {
   "name": "my-assistant-pc",
   "productName": "My Assistant",
-  "version": "0.9.1",
-  "description": "My Assistant for PC: Work > Home, Jobs, Projects, Timeline, Tools, Records, Settings",
+  "version": "0.10.0",
+  "description": "My Assistant for PC: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records, Settings",
   "author": "James Valencia",
   "main": "main.js",
   "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64 --publish never" },

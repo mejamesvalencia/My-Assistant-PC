@@ -1,4 +1,4 @@
-My Assistant for PC 0.9.1 - full source (26 Dec 2026)
+My Assistant for PC 0.10.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -31,3 +31,10 @@ A "+" gets sales_at / sent_at only when an Admin types them, so it uses its revi
 Rows without a number are found by title and week; records.json "names" remembers what identifies them. Hidden Rev# for a "+": "Rev02 +", then "Rev02 +2".
 
 0.9.1: Home, Projects and Timeline no longer count an archived Cancelled, Waiting or On-Hold job as sent to the client. both() in main.js marks those revisions "stopped" (remembered in unsent.json); the bar ends on the day it was archived.
+
+0.10.0: DGA Insights (src/insights.js = the rules, ui/ins.js = the page, loaded between rec.js and app.js; ui/ask.html and ui/ask.js = the small Ask window). It only reads. No AI.
+read() turns a question into a spec, answer() turns the spec into an answer; Earlier / Later / Rev buttons send a changed spec. Reuses build(), sum() and why() of src/timeline.js, so the numbers agree with the Timeline.
+D.activity(): project_time_entries, profiles, leave_records (dates only) and project_transfers (to_label uses the DGA app names: New Project, Revision, Other, Initial, On-Hold, Archived ...). A list that cannot be read is null, and the answer says so.
+Timer of DGA app 0.3.10: only the first start and the save are kept. Hours close to start-to-save = exact times; fewer hours = "about ... between"; typed by an Admin = no times. pieces() is the only place to change when the new timer (My Day) can be read.
+Why late: where() gives each working day to one kind, by the most timer hours that day. The total is always the drafting days of the Timeline. Never write that one job delayed another.
+Kept on this PC: insights.json (notes per job and revision, brief notes per period, brief switches). Ctrl + Alt + A is registered only while Settings > Small Ask window is on.

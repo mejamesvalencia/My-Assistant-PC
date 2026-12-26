@@ -1,7 +1,7 @@
-// My Assistant for PC 0.9.1: Work > Home, Jobs, Projects, Timeline, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme } = require('electron');
+// My Assistant for PC 0.10.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), I = require('./src/insights'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -45,7 +45,7 @@ on('flipUrgent', ({ id }) => { const l = load('pending.json', []).map((x) => (x.
 // The DGA sign-in is kept as a token encrypted by Windows. The password is never saved.
 const tok = () => store('dga.bin');
 D.init({ get: () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tok()))); } catch (_e) { return null; } }, set: (v) => { try { if (v && safeStorage.isEncryptionAvailable()) fs.writeFileSync(tok(), safeStorage.encryptString(JSON.stringify(v))); else fs.rmSync(tok(), { force: true }); } catch (e) { console.error('token', e.message); } } });
-on('dgaStatus', () => D.status()); on('dgaSignIn', ({ email, password }) => D.signIn(String(email).trim(), String(password))); on('dgaSignOut', () => { line = null; return D.signOut(); });
+on('dgaStatus', () => D.status()); on('dgaSignIn', ({ email, password }) => D.signIn(String(email).trim(), String(password))); on('dgaSignOut', () => { line = null; ins = null; dueMade.clear(); return D.signOut(); });
 on('jobs', () => Jobs.list()); on('jobCancel', ({ id }) => Jobs.cancel(id));
 on('jobMoved', (a) => Jobs.setMoved(a)); on('jobDropChecks', () => { Jobs.dropChecks(); return Jobs.list(); });
 on('openFolder', async ({ id, which }) => { const f = Jobs.folder(id, which); if (!f || !F.isDir(f)) return { error: 'This folder is not on this PC.' }; const e = await shell.openPath(f); return e ? { error: e } : { ok: true }; });
@@ -62,13 +62,13 @@ async function gate(job, uid) {
   const l = S.lock(Jobs.list().app, uid), bad = [...l.checks, await jobCheck(job)].find((c) => c.state !== 'ok'); if (bad) throw new Error('Safety lock: ' + bad.text);
 }
 on('guard', jobCheck);
-const view = () => S.view(Jobs.list().app, D.uid());
+const view = () => ({ ...S.view(Jobs.list().app, D.uid()), askTaken: S.get().ask && !keyOk });
 const look = () => { nativeTheme.themeSource = S.get().look; if (win && !win.isDestroyed()) win.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f5f7'); };
 const startup = () => { if (app.isPackaged && process.platform === 'win32') app.setLoginItemSettings({ openAtLogin: S.get().win }); };
 on('settings', view);
 on('setting', ({ key, value }) => {
   if (key === 'test' && value !== S.get().test && Jobs.applyWaiting()) throw new Error('A job is still waiting for the DGA app. Let it finish, or cancel it on the Jobs page, before you turn Test on or off.');
-  S.set(key, value); if (key === 'look') look(); if (key === 'win') startup(); if (key === 'tray') Note.setTray(value); if (key === 'test') Jobs.dropChecks(); return view();
+  S.set(key, value); if (key === 'look') look(); if (key === 'win') startup(); if (key === 'ask') setAsk(); if (key === 'tray') Note.setTray(value); if (key === 'test') Jobs.dropChecks(); return view();
 });
 on('folder', async ({ key, act, value }) => {
   if (!S.KEYS.includes(key)) throw new Error('Unknown folder.'); const now = S.folders()[key];
@@ -88,15 +88,44 @@ on('projects', async ({ q, fresh }) => { await need(); return H.search(await D.p
 let line = null; const lined = () => { if (!line) throw new Error('Press Refresh to read the timeline again.'); return line; };
 on('timeline', async ({ fresh }) => { await need(); const [[l, r], due] = await Promise.all([both(fresh), D.dueMoves(fresh)]); line = T.build(l, r, S.get().calc.breaks, new Date(), due || []); return { ...T.show(line), at: Date.now(), dated: D.dated(), noDue: !due }; });
 on('timeSum', ({ w1, w2 }) => T.sum(lined(), w1, w2)); on('timeWhy', ({ id, n }) => T.why(lined(), id, n)); on('timeCopy', ({ w1, w2 }) => { clipboard.writeText(T.report(T.sum(lined(), w1, w2))); return { ok: true }; });
+// DGA Insights. Everything is read again after a minute; the questions themselves are answered in src/insights.js.
+let ins = null; const kept = () => { const o = load('insights.json', {}); return { jobs: o.jobs || {}, brief: o.brief || {}, parts: { late: true, pri: true, sales: true, next: true, load: false, ...(o.parts || {}) } }; };
+async function insight(fresh) {
+  await need(); const day = K.iso(new Date()), key = D.uid() + day + JSON.stringify(S.get().calc.breaks); if (!fresh && ins && ins.key === key && Date.now() - ins.at < 60000) { ins.c.notes = kept().jobs; return ins.c; }
+  const [[l, r], due, act] = await Promise.all([both(fresh), D.dueMoves(fresh), D.activity(fresh)]), breaks = S.get().calc.breaks, c = I.context(T.build(l, r, breaks, new Date(), due || []), { ...act, uid: D.uid(), notes: kept().jobs, breaks }); c.noDue = !due; ins = { key, at: Date.now(), c }; return c;
+}
+on('insTry', async ({ fresh }) => { const c = await insight(fresh); return { tries: I.tries(c), at: ins.at, first: c.first, from: c.tl.weeks[0].from }; });
+on('insAsk', async ({ q, spec }) => { const c = await insight(); if (!spec && !String(q || '').trim()) throw new Error('Type a question first.'); const s = spec && Array.isArray(spec.ids) ? spec : I.read(c, String(q).slice(0, 300)), a = I.answer(c, s); return { ...a, text: I.text(a) }; });
+on('insNote', ({ key, text }) => { if (!/^[0-9a-f-]{36}\|\d{1,3}$/i.test(String(key))) throw new Error('Unknown job.'); const o = kept(), t = String(text || '').trim().slice(0, 500); if (t) o.jobs[key] = t; else delete o.jobs[key]; save('insights.json', o); return { ok: true }; });
+on('brief', async ({ per, fresh }) => { const c = await insight(fresh), b = I.brief(c, per), o = kept(); return { ...b, at: ins.at, parts: o.parts, notes: o.brief[b.name] || '' }; });
+on('briefSet', ({ part, value, name, notes }) => { const o = kept(); if (part) { if (!I.PARTS[part]) throw new Error('Unknown part.'); o.parts[part] = !!value; } else { const t = String(notes || '').slice(0, 4000); delete o.brief[name]; if (t.trim()) o.brief[String(name).slice(0, 40)] = t; Object.keys(o.brief).slice(0, -60).forEach((k) => delete o.brief[k]); } save('insights.json', o); return { ok: true }; });
+// Shop drawing deadlines for "Coming up": only projects whose delivery date was typed here, worked out exactly like their Job Pack.
+const dueMade = new Map();
+on('briefDue', async ({ fresh }) => {
+  const c = await insight(), l = load('deadlines.json', {}), today = K.iso(new Date()), out = [], seen = new Set(); if (fresh) dueMade.clear();
+  for (const r of c.tl.rows) { const x = r.rounds[r.rounds.length - 1], t = l[r.root]; if (!t || !t.delivery || t.delivery < today || seen.has(r.root) || x.sent || x.hold || !x.open || seen.size >= 12) continue; seen.add(r.root); const k = r.root + JSON.stringify([t, S.get().calc]); try { if (!dueMade.has(k)) dueMade.set(k, (await packOf(r.id)).deadline); } catch (e) { console.error('deadline', e.message); continue; } const d = dueMade.get(k); if (d.ok) out.push({ id: r.id, n: null, no: r.jn || r.aq || 'No number', ad: r.address, t: `Shop drawings to submit by ${d.send}, for delivery on ${d.delivery}${d.late ? '. That date has passed' : ''}`, day: d.sendIso }); }
+  return { rows: out.sort((a, b) => a.day.localeCompare(b.day)) };
+});
+// The small Ask window: off at first, opens with Ctrl + Alt + A, and stays on top.
+let small = null, keyOk = true; const KEYS_ = 'Control+Alt+A';
+function askWin() {
+  if (small && !small.isDestroyed()) { if (small.isVisible() && small.isFocused()) { small.hide(); return; } small.show(); small.focus(); small.webContents.send('shown'); return; }
+  small = new BrowserWindow({ width: 480, height: 520, minWidth: 380, minHeight: 240, alwaysOnTop: true, skipTaskbar: false, minimizable: false, maximizable: false, fullscreenable: false, title: 'Ask', autoHideMenuBar: true, backgroundColor: nativeTheme.shouldUseDarkColors ? '#141418' : '#ffffff', webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  small.setAlwaysOnTop(true, 'floating'); small.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); small.webContents.on('will-navigate', (e) => e.preventDefault()); small.on('closed', () => { small = null; }); small.loadFile(path.join(__dirname, 'ui', 'ask.html'));
+}
+function setAsk() { globalShortcut.unregister(KEYS_); keyOk = true; if (S.get().ask) keyOk = globalShortcut.register(KEYS_, askWin); else if (small && !small.isDestroyed()) small.close(); }
+on('askClose', () => { if (small && !small.isDestroyed()) small.hide(); return { ok: true }; });
+on('askOpen', ({ q }) => { if (small && !small.isDestroyed()) small.hide(); showWin(); if (win && !win.isDestroyed()) win.webContents.send('ask', String(q || '').slice(0, 300)); return { ok: true }; });
 on('history', () => Jobs.history());
 const places = async (id) => { const p = await D.full(id), m = p.partial_root && (!p.folder_path || !p.jip_path) ? await D.full(p.partial_root) : p; return { base: S.local(p.folder_path || m.folder_path), jip: S.local(p.jip_path || m.jip_path), saved: { project: !!(p.folder_path || m.folder_path), jip: !!(p.jip_path || m.jip_path) } }; };
 const typed = (root) => load('deadlines.json', {})[root] || {};
 on('project', async ({ id, fresh }) => { await need(); const [l, r] = await both(fresh), p = H.one(l, r, id, S.get().calc.breaks), w = await places(id); return { ...p, has: { project: !!w.base, jip: !!w.jip }, saved: w.saved }; });
 on('trail', async ({ id }) => { await need(); const [l, r] = await both(), fam = H.family(l, id); if (!fam.length) throw new Error('This project was not found in the DGA app.'); const t = await D.trail(fam.map((x) => x.id)); return { items: H.history(l, r, id, t), missing: t.missing }; });
-on('pack', async ({ id }) => {
+async function packOf(id) {
   await need(); const [l, r] = await both(), p = H.one(l, r, id, S.get().calc.breaks), w = await places(id), k = await Pack.build(p, w.base, w.jip), t = typed(p.root), type = t.type || k.type, delivery = t.delivery || (k.hint ? k.hint.date : ''), pages = t.pages || p.pages || '';
   return { ...k, folder: !!w.base, calc: { type, delivery, pages, measure: t.measure == null ? '' : t.measure, lead: k.lead, from: t.delivery ? 'typed' : k.hint ? 'note' : '' }, deadline: K.deadline({ type, delivery, pages, measure: t.measure, lead: k.lead }, S.get().calc) };
-});
+}
+on('pack', ({ id }) => packOf(id));
 on('openProject', async ({ id, which }) => { await need(); const w = await places(id), f = which === 'jip' ? w.jip : w.base; if (!f) throw new Error(w.saved[which === 'jip' ? 'jip' : 'project'] ? 'This folder was not found on this PC. Check that OneDrive is running.' : 'No folder is saved for this project in the DGA app.'); const e = await shell.openPath(f); if (e) throw new Error(e); return { ok: true }; });
 on('deadline', (a) => K.deadline(a, S.get().calc));
 on('saveDeadline', ({ root, delivery, pages, type, measure }) => { if (!/^[0-9a-f-]{36}$/i.test(String(root))) throw new Error('Unknown project.'); const l = load('deadlines.json', {}); l[root] = { ...(K.isDate(delivery) ? { delivery } : {}), ...(Number(pages) > 0 ? { pages: Number(pages) } : {}), ...(K.TYPES[type] ? { type } : {}), ...(measure !== '' && measure != null && Number(measure) >= 0 ? { measure: Number(measure) } : {}), at: Date.now() }; save('deadlines.json', l); return { ok: true }; });
@@ -155,6 +184,7 @@ app.whenReady().then(() => {
   U.init(app, (s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); }, () => S.get().auto);
   Note.init(showWin, () => { quitting = true; app.quit(); }); Note.setTray(S.get().tray);
   win.on('close', (e) => { if (quitting || !S.get().tray) return; e.preventDefault(); win.hide(); if (S.once('tray')) Note.pop('My Assistant is still running', 'It stays beside the clock. Right-click its icon to quit.', false); });
+  win.on('closed', () => { quitting = true; if (small && !small.isDestroyed()) small.destroy(); }); setAsk(); app.on('will-quit', () => globalShortcut.unregisterAll());
   win.on('query-session-end', () => { quitting = true; }); setInterval(tick, 3000); tick(); setTimeout(recTick, 20000); setInterval(recTick, 5 * 60000);
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 });

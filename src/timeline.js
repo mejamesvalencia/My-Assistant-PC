@@ -84,4 +84,4 @@ function why(T, id, n) {
 }
 // The round to show first: the last one over 15 days, or else the newest.
 function pick(r) { for (let i = r.rounds.length - 1; i >= 0; i--) if (r.rounds[i].late) return i; return r.rounds.length - 1; }
-module.exports = { build, show, sum, report, why, pos, weekOf, monday };
+module.exports = { each, drawn, build, show, sum, report, why, pos, weekOf, monday };
