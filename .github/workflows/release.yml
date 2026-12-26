@@ -1,0 +1,44 @@
+# Builds the Windows installer and publishes it as a release. It only runs when someone presses "Run workflow".
+name: Publish release
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the version is new
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "V=$V" >> "$GITHUB_ENV"
+          if gh release view "v$V" >/dev/null 2>&1; then echo "::error::Version $V already exists in Releases. Raise the version first."; exit 1; fi
+      - name: Install
+        run: npm ci
+      - name: Build the installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist
+      - name: Check the files
+        run: |
+          cd dist
+          grep -qx "version: $V" latest.yml
+          for f in "My-Assistant-PC-Setup-$V.exe" "My-Assistant-PC-Setup-$V.exe.blockmap" latest.yml; do test -s "$f"; done
+          node -e "const c=require('crypto'),f=require('fs'),y=f.readFileSync('latest.yml','utf8');const h=c.createHash('sha512').update(f.readFileSync('My-Assistant-PC-Setup-'+process.env.V+'.exe')).digest('base64');if(!y.includes(h))throw new Error('latest.yml does not match the installer')"
+      - name: Publish
+        run: |
+          cd dist
+          gh release create "v$V" "My-Assistant-PC-Setup-$V.exe" "My-Assistant-PC-Setup-$V.exe.blockmap" latest.yml --draft --target "$GITHUB_SHA" --title "My Assistant $V" --generate-notes
+          gh release edit "v$V" --draft=false --latest

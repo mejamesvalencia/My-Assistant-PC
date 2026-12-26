@@ -1,0 +1,5 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const api = {}; ['open', 'browse', 'find', 'setRoot', 'pickFolder', 'sales', 'readSales', 'view', 'pending', 'addPending', 'removePending', 'flipUrgent', 'dgaStatus', 'dgaSignIn', 'dgaSignOut', 'dgaFind', 'dgaPending', 'jobs', 'jobSend', 'jobCancel', 'jobMoved', 'jobDropChecks', 'openFolder', 'update', 'settings', 'setting', 'folder', 'guard', 'sample'].forEach((n) => { api[n] = (a) => ipcRenderer.invoke(n, a); });
+api.pathOf = (f) => { try { return webUtils.getPathForFile(f); } catch (_e) { return ''; } };
+api.onUpdate = (fn) => ipcRenderer.on('update', (_e, s) => fn(s));
+contextBridge.exposeInMainWorld('ma', api);
