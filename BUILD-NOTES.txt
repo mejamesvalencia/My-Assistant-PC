@@ -1,4 +1,4 @@
-My Assistant for PC 0.8.0 - full source (26 Dec 2026)
+My Assistant for PC 0.9.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -23,3 +23,9 @@ src/gsheet.js = Google access with a service account (its own Google address; th
 src/records.js = the rules only (what is missing, what differs). TAB holds the columns and the headings that must still be there; if a heading moved, nothing is written.
 src/book.js = remembers choices (records.json), reads again before writing, writes everything in one request, then reads back. Automatic runs every 5 minutes, waits 10 minutes after something is created, and stops at more than 15 lines at once.
 Weeks use K.week (the week belongs to the month its Wednesday is in). The DGA app's own Records page counts weeks differently (by day of the month), so its week names can differ from the sheet.
+
+0.9.0: Records also fills PROCESSED, the "+" additional changes, OTHERS and SW OZ Steel. Each has a switch (records.json: parts). A problem in OTHERS, SW OZ Steel or Weekly Summary stops only that tab.
+Data: projects.client_approved_at (only while client_approved is on), project_revision_additions. Others = project_type 'other' or zone 'others'. OZ = is_oz and not is_dga (its own row in the database).
+The DGA app (0.3.10) stamps sent_at on the open revision when a project is archived for ANY reason. records.js honest() ignores that date for Cancelled, Waiting and On-Hold, and remembers it (records.json: fake).
+A "+" gets sales_at / sent_at only when an Admin types them, so it uses its revision's dates when those are later than the "+".
+Rows without a number are found by title and week; records.json "names" remembers what identifies them. Hidden Rev# for a "+": "Rev02 +", then "Rev02 +2".
