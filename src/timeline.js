@@ -15,17 +15,18 @@ function cut(segs, bs) { let out = segs.filter((s) => s.b > s.a); for (const [x,
 // Every time a job was in work: Rev00, then each revision. gap = a date is missing in the DGA app, so its length is not known.
 function rounds(p, own, up, R, now, breaks, bs) {
   const both = (k) => (p.is_oz && !p.is_dga ? p['oz_' + k] || p[k] : p[k] || p['oz_' + k]), have = new Set(own.map((r) => r.rev_no)), revs = [...own, ...up.filter((r) => !have.has(r.rev_no))].sort((a, b) => a.rev_no - b.rev_no);
-  const first = both('received_at') || p.created_at, raw = revs.map((r) => ({ rev: r.rev_no, pid: r.project_id, what: r.description || '', from: r.rev_no === 0 ? first : r.received_at, sales: r.sales_at || (r.rev_no === 0 ? both('date_sent_to_sales') : null), sent: r.sent_at || null }));
+  const first = both('received_at') || p.created_at, raw = revs.map((r) => ({ rev: r.rev_no, pid: r.project_id, what: r.description || '', from: r.rev_no === 0 ? first : r.received_at, sales: r.sales_at || (r.rev_no === 0 ? both('date_sent_to_sales') : null), sent: r.stopped ? null : r.sent_at || null, halt: r.stopped ? r.sent_at : null }));
   if (!raw.length || raw[0].rev !== 0) raw.unshift({ rev: 0, pid: p.id, what: '', from: first, sales: both('date_sent_to_sales') || null, sent: null });
   if (!raw[0].sent) { const c = both('date_sent_to_client'), next = raw[1] && raw[1].from; if (ok(c) && ms(c) >= ms(raw[0].from) && (!raw[1] || (ok(next) && ms(c) <= ms(next)))) raw[0].sent = c; }
-  const cur = H.round(p, R, now, breaks), last = raw[raw.length - 1]; if (last.sent && !cur.sent && ok(cur.from) && ms(cur.from) > ms(last.sent) && ['draft', 'pending'].includes(cur.state)) raw.push({ rev: last.rev, pid: p.id, what: '', from: cur.from, sales: null, sent: null, again: true });
+  const cur = H.round(p, R, now, breaks), last = raw[raw.length - 1]; if ((last.sent || last.halt) && !cur.sent && ok(cur.from) && ms(cur.from) > ms(last.sent || last.halt) && ['draft', 'pending'].includes(cur.state)) raw.push({ rev: last.rev, pid: p.id, what: '', from: cur.from, sales: null, sent: null, again: true });
   return raw.filter((x) => ok(x.from)).map((x, i, all) => {
     const o = { ...x, sales: ok(x.sales) ? x.sales : null, sent: ok(x.sent) ? x.sent : null, gap: false, open: false, hold: false, state: '' };
     if ((o.sales && ms(o.sales) < ms(o.from) - 864e5) || (o.sent && ms(o.sent) < ms(o.from) - 864e5)) { o.from = o.sales && (!o.sent || ms(o.sales) < ms(o.sent)) ? o.sales : o.sent; o.gap = true; }
     if (o.sales && o.sent && ms(o.sales) > ms(o.sent)) o.sales = o.sent;
     let end = o.sent; if (!o.sent) {
       const st = i === all.length - 1 ? cur.state : 'closed'; o.state = st;
-      if (['draft', 'pending', 'sales'].includes(st)) { if (st === 'sales' && !o.sales) o.gap = true; else { o.open = true; end = now; } }
+      if (ok(x.halt)) { o.hold = true; end = x.halt; if (o.sales && ms(end) < ms(o.sales)) end = o.sales; } // archived without sending: the bar ends that day
+      else if (['draft', 'pending', 'sales'].includes(st)) { if (st === 'sales' && !o.sales) o.gap = true; else { o.open = true; end = now; } }
       else if (st === 'hold') { o.hold = true; end = ok(p.zone_changed_at) && ms(p.zone_changed_at) > ms(o.from) ? p.zone_changed_at : now; if (o.sales && ms(end) < ms(o.sales)) end = o.sales; }
       else { o.gap = true; end = o.sales; }
     }
@@ -52,7 +53,7 @@ function build(list, revs, breaks, now = new Date(), moved = []) {
 }
 const label = (r) => [r.jn || r.aq || 'No number', r.part].filter(Boolean).join(' '), rv = (n) => 'Rev' + String(n).padStart(2, '0'), ref = (r, x) => ({ id: r.id, n: r.rounds.indexOf(x), jn: label(r) + (x.rev ? ' ' + rv(x.rev) : ''), address: r.address });
 // What the page needs to draw. The sums are asked for separately.
-const show = (T) => ({ weeks: T.weeks, today: T.today, nowW: T.nowW, bands: T.bands, since: T.since, gaps: T.gaps, rows: T.rows.map((r) => ({ id: r.id, root: r.root, jn: r.jn, aq: r.aq, part: r.part, address: r.address, builder: r.builder, urgent: r.urgent, due: r.due.map((d) => pos(d.at, 0.5)), rounds: r.rounds.map((x) => ({ rev: x.rev, a: x.a, z: x.z, segs: x.segs, pri: x.pri, late: !!x.late, gap: x.gap, open: x.open, hold: x.hold, sent: !!x.sent, pause: x.pause, days: x.days })) })) });
+const show = (T) => ({ weeks: T.weeks, today: T.today, nowW: T.nowW, bands: T.bands, since: T.since, gaps: T.gaps, rows: T.rows.map((r) => ({ id: r.id, root: r.root, jn: r.jn, aq: r.aq, part: r.part, address: r.address, builder: r.builder, urgent: r.urgent, due: r.due.map((d) => pos(d.at, 0.5)), rounds: r.rounds.map((x) => ({ rev: x.rev, a: x.a, z: x.z, segs: x.segs, pri: x.pri, late: !!x.late, gap: x.gap, open: x.open, hold: x.hold, halt: !!x.halt, sent: !!x.sent, pause: x.pause, days: x.days })) })) });
 const uniq = (l) => { const s = new Set(); return l.filter(({ x }) => !s.has(x.key) && s.add(x.key)); };
 const each = (T, f) => uniq(T.rows.flatMap((r) => r.rounds.filter((x) => f(x, r)).map((x) => ({ r, x }))));
 const drawn = (x, a, b, k) => x.segs.some((s) => k.includes(s.k) && s.a < b && s.b > a), drafted = (T, w) => new Set(each(T, (x) => drawn(x, w * 5, w * 5 + 5, 'dl')).map(({ r }) => r.root)).size;
@@ -73,7 +74,7 @@ function report(s) {
 }
 // One job, one round: what else was going on while it was drafted.
 function why(T, id, n) {
-  const r = T.rows.find((x) => x.id === id); if (!r) throw new Error('This job is not on the timeline any more. Press Refresh.'); if (!r.rounds[n]) n = pick(r); const x = r.rounds[n], out = { id, n, jn: label(r), address: r.address, status: r.status, urgent: r.urgent, rev: x.rev, what: x.what, late: !!x.late, gap: x.gap, open: x.open, hold: x.hold, back: x.open && !!x.sales && x.state !== 'sales', from: x.from, sales: x.sales, sent: x.sent, stop: x.stop, days: x.days, revs: r.rounds.map((y, i) => ({ n: i, name: rv(y.rev) + (y.again ? ' again' : ''), late: !!y.late })) };
+  const r = T.rows.find((x) => x.id === id); if (!r) throw new Error('This job is not on the timeline any more. Press Refresh.'); if (!r.rounds[n]) n = pick(r); const x = r.rounds[n], out = { id, n, jn: label(r), address: r.address, status: r.status, urgent: r.urgent, rev: x.rev, what: x.what, late: !!x.late, gap: x.gap, open: x.open, hold: x.hold, halt: !!x.halt, back: x.open && !!x.sales && x.state !== 'sales', from: x.from, sales: x.sales, sent: x.sent, stop: x.stop, days: x.days, revs: r.rounds.map((y, i) => ({ n: i, name: rv(y.rev) + (y.again ? ' again' : ''), late: !!y.late })) };
   if (x.stop == null) return { ...out, others: null, ahead: [], revisions: [], due: [], paused: false };
   const f = ms(x.from), e = ms(x.stop), not = (y) => y.root !== r.root, stop = (y) => (y.stop ? ms(y.stop) : 0);
   out.others = new Set(each(T, (y, q) => not(q) && !y.gap && ms(y.from) <= f && stop(y) > f).map(({ r: q }) => q.root)).size;

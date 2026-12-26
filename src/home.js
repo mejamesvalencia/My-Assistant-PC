@@ -16,7 +16,8 @@ function round(p, revs, now, breaks) {
   const first = either(p, 'received_at') || p.created_at; let from = !last || last.rev_no === 0 ? first : last.received_at, sales = last ? last.sales_at || (last.rev_no === 0 ? either(p, 'date_sent_to_sales') : null) : either(p, 'date_sent_to_sales'), sent = last ? last.sent_at : either(p, 'date_sent_to_client');
   if (!open && sent && work && Date.parse(p.zone_changed_at) > Date.parse(sent)) { from = p.zone_changed_at; sales = null; sent = null; } // back in work, but no revision was added yet
   const state = p.zone === 'archive' ? 'archive' : p.zone === 'on_hold' ? 'hold' : ['new_project', 'revision', 'others'].includes(p.zone) ? 'pending' : p.stage === 'sales_review' ? 'sales' : p.stage === 'client_review' ? 'client' : p.stage === 'finalization' ? 'final' : 'draft';
-  return { rev: last ? last.rev_no : 0, from, sales, sent, state, drafting: from && !sales && !sent ? K.workdays(from, now, breaks) : null, took: from && sales ? K.workdays(from, sales, breaks) : null, withSales: sales && !sent ? K.workdays(sales, now, breaks) : null };
+  const stopped = !!(last && last.stopped && sent); // archived without sending (Cancelled, Waiting, On-Hold)
+  return { rev: last ? last.rev_no : 0, from, sales, sent: stopped ? null : sent, stopped, state, drafting: from && !sales && !sent ? K.workdays(from, now, breaks) : null, took: from && sales ? K.workdays(from, sales, breaks) : null, withSales: sales && !sent ? K.workdays(sales, now, breaks) : null };
 }
 const line = (r) => (r.state === 'sales' ? `with sales${r.withSales == null ? '' : ' for ' + days(r.withSales)}` : r.state === 'pending' ? `waiting to be started${r.drafting == null ? '' : ', received ' + days(r.drafting) + ' ago'}` : r.state === 'final' ? 'in finalization' : r.state === 'client' ? 'with the client' : `drafting${r.drafting == null ? '' : ' for ' + days(r.drafting)}`);
 const face = (p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', builder: p.builder || '' });
@@ -26,7 +27,7 @@ const leaves = (list) => list.filter((p) => !p.partial_merged_at && !(p.partial_
 // Received and sent between two dates. Home and the Timeline both use this, so they always agree.
 function counts(list, R, A, B) {
   const by = new Map(list.map((p) => [p.id, p])), inW = (t) => { const d = Date.parse(t); return d >= +A && d < +B; }, rootOf = (id) => { const p = by.get(id); return p.partial_root || p.id; }, main = list.filter((p) => !p.partial_root);
-  const ev = (k, pk) => new Set([...R.filter((r) => inW(r[k])).map((r) => rootOf(r.project_id)), ...main.filter((p) => inW(either(p, pk))).map((p) => p.id)]).size;
+  const ev = (k, pk) => new Set([...R.filter((r) => inW(r[k]) && !(r.stopped && k === 'sent_at')).map((r) => rootOf(r.project_id)), ...main.filter((p) => inW(either(p, pk))).map((p) => p.id)]).size;
   return { received: main.filter((p) => inW(either(p, 'received_at') || p.created_at)).length, revisions: R.filter((r) => r.rev_no > 0 && inW(r.received_at)).length, sales: ev('sales_at', 'date_sent_to_sales'), client: ev('sent_at', 'date_sent_to_client') };
 }
 function home(list, revs, breaks, now = new Date()) {
@@ -58,7 +59,7 @@ function one(list, revs, id, breaks, now = new Date()) {
 function history(list, revs, id, { moves, changes }) {
   const fam = family(list, id), p = fam.find((x) => x.id === id), ids = p && p.partial_root ? [id, p.partial_root] : fam.map((x) => x.id), tag = (i) => { const x = fam.find((y) => y.id === i); return x && x.partial_name ? ` (${x.partial_name})` : ''; }, out = [], add = (at, text, by, main) => { if (at) out.push({ at, text, by: by || '', main: !!main }); };
   copies(revs, list).filter((r) => ids.includes(r.project_id)).forEach((r) => { const n = `Rev${String(r.rev_no).padStart(2, '0')}${tag(r.project_id)}`, x = fam.find((y) => y.id === r.project_id), z = r.rev_no === 0;
-    add(z ? either(x, 'received_at') || r.received_at : r.received_at, z ? `Project received${tag(r.project_id)}` : `${n} received${r.description ? ': ' + r.description : ''}`, '', true); add(r.sales_at || (z ? either(x, 'date_sent_to_sales') : ''), `${n} sent to sales`, r.drafter, true); add(r.sent_at, `${n} sent to the client`, r.drafter, true); });
+    add(z ? either(x, 'received_at') || r.received_at : r.received_at, z ? `Project received${tag(r.project_id)}` : `${n} received${r.description ? ': ' + r.description : ''}`, '', true); add(r.sales_at || (z ? either(x, 'date_sent_to_sales') : ''), `${n} sent to sales`, r.drafter, true); add(r.stopped ? null : r.sent_at, `${n} sent to the client`, r.drafter, true); });
   if (!out.length && p) add(either(p, 'received_at') || p.created_at, 'Project received', '', true);
   moves.filter((m) => ids.includes(m.project_id)).forEach((m) => add(m.transferred_at, `Moved from ${m.from_label || '?'} to ${m.to_label || '?'}${tag(m.project_id)}${m.note ? ': ' + m.note : ''}`, m.transferred_by, true));
   changes.filter((c) => ids.includes(c.project_id)).forEach((c) => add(c.changed_at, String(c.action || '').replace(/^./, (a) => a.toUpperCase()) + tag(c.project_id) + (c.details ? ': ' + c.details : ''), c.changed_by_name, /due date|urgent|priority|\bJN\b|receive date|date sent|client approved|created the project|approval/i.test(c.action || '')));

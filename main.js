@@ -1,7 +1,7 @@
-// My Assistant for PC 0.9.0: Work > Home, Jobs, Projects, Timeline, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
+// My Assistant for PC 0.9.1: Work > Home, Jobs, Projects, Timeline, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -80,7 +80,8 @@ on('folder', async ({ key, act, value }) => {
 on('sample', () => { if (!Note.pop('Job finished', 'This is a sample from My Assistant.', S.get().snd)) throw new Error('Notifications are not available on this PC.'); return { ok: true }; });
 // ---- Home, Projects and Tools. All of these only read.
 const need = async () => { const s = await D.status(); if (!s.on) throw new Error(s.error || 'Connect the DGA app on the Jobs page first.'); };
-const both = (fresh) => Promise.all([D.projects(fresh), D.revisions(fresh)]);
+// Archiving a job as Cancelled, Waiting or On-Hold is not sending it to the client (see honest() in src/records.js). The ones seen are remembered in unsent.json.
+const both = async (fresh) => { const [l, r] = await Promise.all([D.projects(fresh), D.revisions(fresh)]), was = load('unsent.json', {}), h = honest(l, r, was, true); if (JSON.stringify(h.fake) !== JSON.stringify(was)) save('unsent.json', h.fake); return [l, h.revisions]; };
 on('home', async ({ fresh }) => { await need(); const [l, r] = await both(fresh); return { ...H.home(l, r, S.get().calc.breaks), at: Date.now(), dated: D.dated() }; });
 on('projects', async ({ q, fresh }) => { await need(); return H.search(await D.projects(fresh), q); });
 // Work timeline. The last one built is kept for its week, range and job cards.

@@ -43,9 +43,10 @@ const same = (a, b) => txt(a).toLowerCase() === txt(b).toLowerCase();
 // Two titles that are probably the same job: one holds the other, or most of their words are the same.
 function alike(a, b) { const x = fold(a), y = fold(b); if (!x || !y) return false; if (x === y || (Math.min(x.length, y.length) > 9 && (x.includes(y) || y.includes(x)))) return true; const w = (s) => [...new Set(s.split(' ').filter((t) => t.length > 2 || /\d/.test(t)))], A = w(x), B = w(y), n = A.filter((t) => B.includes(t)).length; return n >= 2 && n / Math.min(A.length, B.length) >= 0.6; }
 // The DGA app also stamps "sent to client" on the open revision when a project is archived as Cancelled, Waiting or On-Hold. Nothing was sent then, so that date is not used, also not after the project is taken back (fake = the ones already seen).
-function honest(projects, revisions, fake = {}) {
+// mark = keep the date and only add "stopped", for Home, Projects and Timeline: they still need the day the work ended.
+function honest(projects, revisions, fake = {}, mark = false) {
   const at = new Map(), ok = new Set(), out = {}; for (const p of projects) { if (p.zone !== 'archive') continue; if (p.archive_reason === 'approved') ok.add(p.id); if (!['cancelled', 'waiting', 'on_hold'].includes(p.archive_reason) || !p.zone_changed_at) continue; for (const id of [p.id, p.partial_root]) if (id) at.set(id, [...(at.get(id) || []), ms(p.zone_changed_at)]); }
-  const list = revisions.map((r) => { if (!r.sent_at) return r; const s = ms(r.sent_at); if (!(at.get(r.project_id) || []).some((t) => s - t > -10000 && s - t < 180000) && !(fake[r.id] === r.sent_at && !ok.has(r.project_id))) return r; out[r.id] = r.sent_at; return { ...r, sent_at: null }; }); return { revisions: list, fake: out };
+  const list = revisions.map((r) => { if (!r.sent_at) return r; const s = ms(r.sent_at); if (!(at.get(r.project_id) || []).some((t) => s - t > -10000 && s - t < 180000) && !(fake[r.id] === r.sent_at && !ok.has(r.project_id))) return r; out[r.id] = r.sent_at; return mark ? { ...r, stopped: true } : { ...r, sent_at: null }; }); return { revisions: list, fake: out };
 }
 // Weekly Summary counts a row only when it has a line for that week. column = its week column; the answer is what is missing for this week and the next one.
 function weekly(column, now = new Date()) {

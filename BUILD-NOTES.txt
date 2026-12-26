@@ -1,4 +1,4 @@
-My Assistant for PC 0.9.0 - full source (26 Dec 2026)
+My Assistant for PC 0.9.1 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -29,3 +29,5 @@ Data: projects.client_approved_at (only while client_approved is on), project_re
 The DGA app (0.3.10) stamps sent_at on the open revision when a project is archived for ANY reason. records.js honest() ignores that date for Cancelled, Waiting and On-Hold, and remembers it (records.json: fake).
 A "+" gets sales_at / sent_at only when an Admin types them, so it uses its revision's dates when those are later than the "+".
 Rows without a number are found by title and week; records.json "names" remembers what identifies them. Hidden Rev# for a "+": "Rev02 +", then "Rev02 +2".
+
+0.9.1: Home, Projects and Timeline no longer count an archived Cancelled, Waiting or On-Hold job as sent to the client. both() in main.js marks those revisions "stopped" (remembered in unsent.json); the bar ends on the day it was archived.
