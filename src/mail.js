@@ -18,9 +18,9 @@ function thread(text) {
   const L = text.split('\n'), out = [{ from: '', date: '', lines: [] }];
   for (let i = 0; i < L.length; i++) {
     if (/^From:/i.test(L[i]) && L.slice(i, i + 5).some((x) => /^(Sent|Date):/i.test(x))) {
-      const m = { from: L[i].replace(/^From:\s*/i, '').replace(/<.*$/, '').trim(), date: '', lines: [] };
+      const m = { subject: '', from: L[i].replace(/^From:\s*/i, '').replace(/<.*$/, '').trim(), date: '', lines: [] };
       let j = i + 1;
-      for (; j < L.length && j < i + 10; j++) { const s = /^(Sent|Date):\s*(.*)/i.exec(L[j]); if (s) m.date = s[2]; if (/^Subject:/i.test(L[j])) { j++; break; } }
+      for (; j < L.length && j < i + 10; j++) { const s = /^(Sent|Date):\s*(.*)/i.exec(L[j]); if (s) m.date = s[2]; if (/^Subject:/i.test(L[j])) { m.subject = L[j].replace(/^Subject:\s*/i, '').trim(); j++; break; } }
       out.push(m); i = j - 1; continue;
     }
     out[out.length - 1].lines.push(L[i]);
@@ -75,6 +75,6 @@ function readMail(buf) {
   const a = /\|\s*(.+)$/.exec(subject), rest = a ? a[1].trim() : '', ad = /\d+[a-z]?(?:\/\d+)?\s+[A-Za-z].*/.exec(rest);
   const jn = /\bJN\s*-?\s*(\d{4,5})\b|^(?:RE:\s*|FW:\s*)*(1\d{4})\b/i.exec(subject);
   const to = (d.recipients || []).filter((x) => !x.recipType || x.recipType === 'to').map((x) => String(x.name || '').replace(/^'|'$/g, '').trim());
-  return { subject, from: d.senderName || '', date, to, pdfs, address: ad ? ad[0].trim() : '', jn: jn ? jn[1] || jn[2] : '', notes: notesFrom(msgs, date.replace(/ \d{4}$/, '')) };
+  return { subject, from: d.senderName || '', date, to, pdfs, msgs, sent: !!(d.messageDeliveryTime || d.clientSubmitTime), when: dt && !isNaN(dt) ? dt.toISOString() : '', address: ad ? ad[0].trim() : '', jn: jn ? jn[1] || jn[2] : '', notes: notesFrom(msgs, date.replace(/ \d{4}$/, '')) };
 }
 module.exports = { readMail };

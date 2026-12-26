@@ -1,15 +1,18 @@
-// DGA app connection, READ ONLY: this file only signs in and reads the projects list. It has no way to save, change or delete.
+// DGA app connection, READ ONLY: this file only signs in and reads projects, their revisions and their history. It has no way to save, change or delete.
 // The key below is the DGA app's public app key; the person's own DGA login decides what can be read.
 const URL_ = process.env.MA_DGA_URL || 'https://mbbgpltectzrxtxfkkqf.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1iYmdwbHRlY3R6cnh0eGZra3FmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0NDgyOTcsImV4cCI6MjEwNjAyNDI5N30.57I-coKZYSfvXwztMvrvuzjxrhUdzOp5ZIDE4OX5R7w';
 let store, sess = null, cache = null, renewing = null;
-const COLS = 'id,jn,aq_jn,title,builder,address,builder_address,zone,stage,project_type,is_urgent,partial_name,partial_root,partial_channels,partial_merged_at,sort_order,archive_reason,created_at'; let prio = true;
+const COLS = 'id,jn,aq_jn,title,builder,address,builder_address,zone,stage,project_type,is_urgent,partial_name,partial_root,partial_channels,partial_merged_at,sort_order,archive_reason,created_at';
+// Dates and counts for Home, Projects and Tools (DGA app 0.3.10). If the database does not have them, or the Priority mark, it is asked again without.
+const MORE = ',received_at,oz_received_at,date_sent_to_sales,oz_date_sent_to_sales,date_sent_to_client,oz_date_sent_to_client,zone_changed_at,is_oz,is_dga,active_channel,oz_is_urgent,client_approved,oz_client_approved,assigned_drafter,oz_assigned_drafter,due_date,item_count,oz_item_count,page_count,oz_page_count,salesperson', PP = ',partial_parent', IP = ',is_priority';
+const ASK = [COLS + MORE + PP + IP, COLS + MORE + PP, COLS + MORE + IP, COLS + MORE, COLS + IP, COLS]; let ask = 0;
 async function call(path, opt = {}, token) {
   let r; try { r = await fetch(URL_ + path, { ...opt, signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || KEY), ...(opt.headers || {}) } }); } catch (_e) { throw new Error('Could not reach the DGA database. Check your internet connection.'); }
   const j = await r.json().catch(() => null); if (!r.ok) { const e = new Error((j && (j.error_description || j.msg || j.message)) || 'The DGA database answered with an error (' + r.status + ').'); e.status = r.status; throw e; }
   return j;
 }
 const keep = (j) => { sess = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + (j.expires_in - 60) * 1000, uid: j.user.id, name: sess ? sess.name : '', role: sess ? sess.role : '' }; store.set({ refresh: sess.refresh }); };
-const drop = () => { sess = null; cache = null; store.set(null); };
+const drop = () => { sess = null; cache = null; revCache = null; store.set(null); };
 async function renew() {
   if (!renewing) renewing = (async () => {
     const saved = sess ? { refresh: sess.refresh } : store.get(); if (!saved) throw new Error('Not connected to the DGA app.');
@@ -20,12 +23,26 @@ async function renew() {
 async function token() { if (!sess || Date.now() > sess.until) await renew(); return sess.access; }
 async function who() { const t = await token(), p = await call('/rest/v1/profiles?select=full_name,role&id=eq.' + sess.uid, {}, t); if (!p[0]) { drop(); throw new Error('This login has no DGA app profile.'); } sess.name = p[0].full_name; sess.role = p[0].role; if (sess.role === 'visitor') { drop(); throw new Error('Visitor accounts cannot be connected.'); } }
 async function status() { if (!sess && !store.get()) return { on: false }; try { if (!sess || !sess.name) await who(); return { on: true, name: sess.name, uid: sess.uid }; } catch (e) { return { on: false, error: e.message, saved: !!store.get() }; } }
-async function signIn(email, password) { sess = null; cache = null; keep(await call('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })); await who(); return { on: true, name: sess.name, uid: sess.uid }; }
+async function signIn(email, password) { sess = null; cache = null; revCache = null; keep(await call('/auth/v1/token?grant_type=password', { method: 'POST', body: JSON.stringify({ email, password }) })); await who(); return { on: true, name: sess.name, uid: sess.uid }; }
 async function signOut() { const t = sess && sess.access; drop(); if (t) await call('/auth/v1/logout?scope=local', { method: 'POST' }, t).catch(() => {}); return { on: false }; }
 async function projects(fresh) {
   if (!fresh && cache && Date.now() - cache.t < 60000) return cache.v;
-  const out = []; for (let i = 0; i < 100; i++) { const u = (c) => `/rest/v1/projects?select=${c}&is_draft=eq.false&deleted_at=is.null&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`; let p; try { p = await call(u(prio ? COLS + ',is_priority' : COLS), {}, await token()); } catch (e) { if (!prio || e.status !== 400) throw e; prio = false; p = await call(u(COLS), {}, await token()); } out.push(...p); if (p.length < 1000) break; }
+  const out = []; for (let i = 0; i < 100; i++) { let p; for (;;) { try { p = await call(`/rest/v1/projects?select=${ASK[ask]}&is_draft=eq.false&deleted_at=is.null&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); break; } catch (e) { if (e.status !== 400 || ask === ASK.length - 1) throw e; ask++; i = 0; out.length = 0; } } out.push(...p); if (p.length < 1000) break; }
   cache = { t: Date.now(), v: out }; return out;
+}
+// Every revision row: when it was received, sent to sales and sent to the client.
+let revCache = null;
+async function revisions(fresh) {
+  if (!fresh && revCache && Date.now() - revCache.t < 60000) return revCache.v; const out = [];
+  for (let i = 0; i < 100; i++) { const p = await call(`/rest/v1/project_revisions?select=*&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); out.push(...p.map((r) => ({ id: r.id, project_id: r.project_id, rev_no: r.rev_no, received_at: r.received_at, sales_at: r.sales_at, sent_at: r.sent_at, drafter: r.drafter, pages: r.pages, description: r.description, origin: r.origin }))); if (p.length < 1000) break; }
+  revCache = { t: Date.now(), v: out }; return out;
+}
+const UU = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function full(id) { if (!UU.test(String(id))) throw new Error('Unknown project.'); const p = (await call('/rest/v1/projects?select=*&id=eq.' + id, {}, await token()))[0]; if (!p) throw new Error('This project was not found in the DGA app.'); return p; }
+// Moves and changes the DGA app recorded for these projects. A list that cannot be read is named in "missing".
+async function trail(ids) {
+  if (!ids.length || !ids.every((i) => UU.test(i))) throw new Error('Unknown project.'); const missing = [], get = async (t, by, name) => { try { return await call(`/rest/v1/${t}?select=*&project_id=in.(${ids.join(',')})&order=${by}.desc&limit=500`, {}, await token()); } catch (e) { if (!e.status) throw e; missing.push(name); return []; } };
+  const [moves, changes] = await Promise.all([get('project_transfers', 'transferred_at', 'moves'), get('project_change_log', 'changed_at', 'changes')]); return { moves, changes, missing };
 }
 // Where the DGA app keeps this project's folder, as saved. A part without its own folder uses its main project's.
 async function folderOf(id) {
@@ -49,4 +66,4 @@ function match(list, { jn, aq, address }) {
   }
   return out.sort((a, b) => b.n - a.n || (a.zone === 'archive') - (b.zone === 'archive')).slice(0, 8);
 }
-module.exports = { init: (s) => { store = s; }, status, signIn, signOut, folderOf, uid: () => (sess ? sess.uid : null), find: async (q) => ({ items: match(await projects(q.fresh), q) }), pending: async (fresh) => ({ items: (await projects(fresh)).filter((p) => p.zone === 'new_project' && !p.partial_merged_at && !(!p.partial_root && (p.partial_channels || []).length)).sort((a, b) => ((x, y) => x - y)(a.sort_order != null ? a.sort_order : Date.parse(a.created_at) || 0, b.sort_order != null ? b.sort_order : Date.parse(b.created_at) || 0)).map((p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', urgent: !!p.is_urgent, priority: !!p.is_priority })), ready: prio }), match, addr };
+module.exports = { dated: () => ASK[ask].includes(MORE), projects, revisions, full, trail, dig, init: (s) => { store = s; }, status, signIn, signOut, folderOf, uid: () => (sess ? sess.uid : null), find: async (q) => ({ items: match(await projects(q.fresh), q) }), pending: async (fresh) => ({ items: (await projects(fresh)).filter((p) => p.zone === 'new_project' && !p.partial_merged_at && !(!p.partial_root && (p.partial_channels || []).length)).sort((a, b) => ((x, y) => x - y)(a.sort_order != null ? a.sort_order : Date.parse(a.created_at) || 0, b.sort_order != null ? b.sort_order : Date.parse(b.created_at) || 0)).map((p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', urgent: !!p.is_urgent, priority: !!p.is_priority })), ready: ASK[ask].includes('is_priority') }), match, addr };

@@ -1,6 +1,6 @@
 // Settings, the folders in use, and the Test safety lock.
 // The DGA app's settings file is only READ here. My Assistant never writes it.
-const fs = require('fs'), path = require('path'), F = require('./folders');
+const fs = require('fs'), path = require('path'), F = require('./folders'), K = require('./calc');
 let file = '', prefsFile = '';
 const DEF = { same: true, test: false, own: {}, look: 'dark', find: true, qip: true, note: true, win: true, tray: true, done: true, chk: true, wait: true, snd: false, auto: true };
 const FLAGS = ['same', 'test', 'find', 'qip', 'note', 'win', 'tray', 'done', 'chk', 'wait', 'snd', 'auto'], KEYS = ['project', 'jip', 'qip', 'testProject', 'testJip'];
@@ -9,7 +9,7 @@ let cur = null;
 function get() {
   if (cur) return cur; const o = read(file) || {}, own = { ...(o.own || {}) };
   ['jip', 'qip'].forEach((k) => { if (typeof o[k] === 'string' && !own[k]) own[k] = o[k]; }); // main folders chosen in 0.4.0; "qip" is now also a switch
-  cur = { ...DEF, own, once: o.once || {} }; FLAGS.forEach((k) => { if (typeof o[k] === 'boolean') cur[k] = o[k]; }); if (['dark', 'light', 'system'].includes(o.look)) cur.look = o.look;
+  let calc = K.DEF; try { calc = K.tidy(o.calc, K.DEF); } catch (_e) { /* keep the usual numbers */ } cur = { ...DEF, own, once: o.once || {}, calc }; FLAGS.forEach((k) => { if (typeof o[k] === 'boolean') cur[k] = o[k]; }); if (['dark', 'light', 'system'].includes(o.look)) cur.look = o.look;
   return cur;
 }
 function put(v) { cur = { ...get(), ...v }; fs.writeFileSync(file + '.tmp', JSON.stringify(cur, null, 1)); fs.renameSync(file + '.tmp', file); return cur; }
@@ -27,6 +27,14 @@ function dgaFolders() {
   const p = prefs() || {}, f = p.folders || {}, pick = (k, dk) => (f[dk] && F.isDir(f[dk]) ? f[dk] : F.findRoot(k, p.mainFolder));
   return { project: pick('project', 'dgaProject'), jip: pick('jip', 'dgaJip'), qip: pick('qip', 'dgaQip'), testProject: p.testFolder || '', testJip: p.testJipFolder || '' };
 }
+// A folder as the DGA app saved it ("@dgaJip\\Builder\\Job", part of a path, or another PC's path) → the folder on this PC, or null. Only for opening and reading.
+function local(p) {
+  if (!p) return null; const seg = String(p).split(/[\\/]+/).filter(Boolean), d = dgaFolders(), f = (prefs() || {}).folders || {}, ok = (x) => (x && F.isDir(x) ? x : null); if (seg.includes('..')) return null;
+  const tok = /^@(dga|oz)(Project|Jip|Qip)$/.exec(seg[0]); if (tok) { const k = tok[2].toLowerCase(), r = (tok[1] === 'oz' && ok(f['oz' + tok[2]])) || d[k]; return r ? ok(path.join(r, ...seg.slice(1))) : null; }
+  if (path.isAbsolute(String(p)) && ok(p)) return String(p); const low = seg.map((s) => s.toLowerCase());
+  for (const k of ['project', 'jip', 'qip']) { const rel = F.REL[k].split(path.sep).map((s) => s.toLowerCase()), i = low.findIndex((_s, n) => rel.every((r, j) => low[n + j] === r)); if (d[k] && i >= 0) { const x = ok(path.join(d[k], ...seg.slice(i + rel.length))); if (x) return x; } } return null;
+}
+const setCalc = (v) => put({ calc: K.tidy(v, get().calc) });
 const folders = () => { const s = get(), d = s.same ? dgaFolders() : s.own, o = {}; KEYS.forEach((k) => { o[k] = d[k] || ''; }); return o; };
 // The folder a search uses. In Test, JIP is the Test JIP folder and never the official one. QIP has no test folder and is only read.
 function root(kind) { const f = folders(), p = kind === 'jip' && get().test ? f.testJip : f[kind]; return p && F.isDir(p) ? p : null; }
@@ -61,4 +69,4 @@ function view(app, uid) {
   const { own, once, ...flags } = s; return { ...flags, folders: show, prefs: !!p, lock: lock(app, uid), clash: !s.test && dgaOnTest(p) };
 }
 const once = (k) => { const o = get().once; if (o[k]) return false; put({ once: { ...o, [k]: true } }); return true; };
-module.exports = { init: (f, p) => { file = f; prefsFile = p; cur = null; }, get, set, setFolder, folders, root, lock, jobCheck, view, once, clash: () => !get().test && dgaOnTest(prefs()), KEYS };
+module.exports = { init: (f, p) => { file = f; prefsFile = p; cur = null; }, get, set, setFolder, setCalc, local, folders, root, lock, jobCheck, view, once, clash: () => !get().test && dgaOnTest(prefs()), KEYS };

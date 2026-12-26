@@ -51,4 +51,22 @@ function salesQuotes(folder) {
   const key = (f) => { const n = nameInfo(f); return n.date + String(n.rv + 1).padStart(3, '0'); };
   return { dir, files: q.sort((a, b) => key(b).localeCompare(key(a))).map((f) => ({ name: f, path: path.join(dir, f) })) };
 }
-module.exports = { findRoot, search, salesQuotes, isDir };
+// Every quote PDF kept for a project, newest first: its Rev folders, Instructions, Superseded, and the job folder's "1. SALES" with its old quotes.
+const kids = (d) => { try { return fs.readdirSync(d, { withFileTypes: true }); } catch (_e) { return []; } };
+const sub = (d, re) => (d ? kids(d).filter((e) => e.isDirectory() && re.test(e.name)).map((e) => path.join(d, e.name)) : []);
+const REV = /^Rev\s?\d+/i;
+function projectQuotes(base, jip, aq) {
+  const out = [], num = String(aq || '').replace(/\D/g, '').replace(/^0+/, ''), put = (d, where, loose) => kids(d).forEach((e) => {
+    if (!e.isFile() || !/\.pdf$/i.test(e.name) || !(/quote|variation/i.test(e.name) || (loose && /AQ\s*-?\s*\d|QN\s*-?\s*\d/i.test(e.name))) || /client comments|scanned\)|_checked/i.test(e.name) || out.some((x) => x.name.toLowerCase() === e.name.toLowerCase())) return;
+    const f = path.join(d, e.name), n = nameInfo(e.name); let m = 0, size = 0; try { const s = fs.statSync(f); m = s.mtimeMs; size = s.size; } catch (_e) { return; } const dt = new Date(m), day = n.date || `${dt.getFullYear()}${String(dt.getMonth() + 1).padStart(2, '0')}${String(dt.getDate()).padStart(2, '0')}`;
+    out.push({ name: e.name, path: f, where, size, key: day + String(n.rv + 1).padStart(3, '0'), variation: /variation|_V\d+_/i.test(e.name), other: !!(num && n.aq && n.aq.replace(/\D/g, '').replace(/^0+/, '') !== num) }); });
+  if (base) { const ins = path.join(base, 'Internal', 'Instructions'); [...sub(ins, REV), ...sub(base, REV)].forEach((d) => { const l = path.dirname(d) === ins; put(d, 'Project folder, ' + path.basename(d), l); sub(d, /^superseded$/i).forEach((s) => put(s, 'Project folder, ' + path.basename(d) + ' Superseded', l)); }); put(path.join(base, 'Internal', 'For Review'), 'Project folder, For Review', true); }
+  if (jip) sub(jip, /^1\.?\s*sales$/i).forEach((s) => { put(s, 'JIP folder, 1. SALES'); sub(s, /old|superseded/i).forEach((o) => put(o, 'JIP folder, ' + path.basename(o))); });
+  return out.sort((a, b) => a.other - b.other || b.key.localeCompare(a.key));
+}
+// The emails and InstructionNN.txt notes in Internal\Instructions, newest first.
+function instructions(base) {
+  const out = []; if (base) sub(path.join(base, 'Internal', 'Instructions'), REV).forEach((d) => kids(d).forEach((e) => { if (e.isFile() && /\.msg$|^Instruction\d*\.txt$/i.test(e.name)) { const f = path.join(d, e.name); try { const s = fs.statSync(f); if (s.size < 60e6) out.push({ name: e.name, path: f, rev: path.basename(d), t: s.mtimeMs }); } catch (_e) { /* gone */ } } }));
+  return out.sort((a, b) => b.t - a.t);
+}
+module.exports = { REL, projectQuotes, instructions, findRoot, search, salesQuotes, isDir };

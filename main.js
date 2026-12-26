@@ -1,7 +1,7 @@
-// My Assistant for PC 0.5.0: Work > Jobs, and Settings. Reads emails, quotes and JIP / QIP folder names. It never changes, moves or deletes those files.
+// My Assistant for PC 0.6.0: Work > Home, Jobs, Projects, Tools, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -21,7 +21,7 @@ async function openFile({ file, name, bytes }) {
   const data = bytes ? Buffer.from(bytes) : fs.readFileSync(file);
   if (ext === '.pdf') return { file: nm, mail: null, quotes: [await quote(nm, data, file)] };
   const mid = 'm' + (++seq); files.set(mid, { name: nm, data });
-  const m = readMail(data), pdfs = m.pdfs; delete m.pdfs; const all = [];
+  const m = readMail(data), pdfs = m.pdfs; delete m.pdfs; delete m.msgs; const all = [];
   for (const p of pdfs) all.push(await quote(p.name, p.data));
   const isQ = (q) => /quote|\bAQ\s*-?\d|_AQ\d|\bQN\s*-?\d/i.test(q.fileName) || q.full;
   const quotes = all.filter(isQ).sort((a, b) => { const k = (q) => { const n = nameInfo(q.fileName); return n.date + String(n.rv + 1).padStart(3, '0'); }; return k(b).localeCompare(k(a)); });
@@ -78,6 +78,43 @@ on('folder', async ({ key, act, value }) => {
   else S.setFolder(key, act === 'clear' ? '' : value); return view();
 });
 on('sample', () => { if (!Note.pop('Job finished', 'This is a sample from My Assistant.', S.get().snd)) throw new Error('Notifications are not available on this PC.'); return { ok: true }; });
+// ---- Home, Projects and Tools. All of these only read.
+const need = async () => { const s = await D.status(); if (!s.on) throw new Error(s.error || 'Connect the DGA app on the Jobs page first.'); };
+const both = (fresh) => Promise.all([D.projects(fresh), D.revisions(fresh)]);
+on('home', async ({ fresh }) => { await need(); const [l, r] = await both(fresh); return { ...H.home(l, r, S.get().calc.breaks), at: Date.now(), dated: D.dated() }; });
+on('projects', async ({ q, fresh }) => { await need(); return H.search(await D.projects(fresh), q); });
+on('history', () => Jobs.history());
+const places = async (id) => { const p = await D.full(id), m = p.partial_root && (!p.folder_path || !p.jip_path) ? await D.full(p.partial_root) : p; return { base: S.local(p.folder_path || m.folder_path), jip: S.local(p.jip_path || m.jip_path), saved: { project: !!(p.folder_path || m.folder_path), jip: !!(p.jip_path || m.jip_path) } }; };
+const typed = (root) => load('deadlines.json', {})[root] || {};
+on('project', async ({ id, fresh }) => { await need(); const [l, r] = await both(fresh), p = H.one(l, r, id, S.get().calc.breaks), w = await places(id); return { ...p, has: { project: !!w.base, jip: !!w.jip }, saved: w.saved }; });
+on('trail', async ({ id }) => { await need(); const [l, r] = await both(), fam = H.family(l, id); if (!fam.length) throw new Error('This project was not found in the DGA app.'); const t = await D.trail(fam.map((x) => x.id)); return { items: H.history(l, r, id, t), missing: t.missing }; });
+on('pack', async ({ id }) => {
+  await need(); const [l, r] = await both(), p = H.one(l, r, id, S.get().calc.breaks), w = await places(id), k = await Pack.build(p, w.base, w.jip), t = typed(p.root), type = t.type || k.type, delivery = t.delivery || (k.hint ? k.hint.date : ''), pages = t.pages || p.pages || '';
+  return { ...k, folder: !!w.base, calc: { type, delivery, pages, measure: t.measure == null ? '' : t.measure, lead: k.lead, from: t.delivery ? 'typed' : k.hint ? 'note' : '' }, deadline: K.deadline({ type, delivery, pages, measure: t.measure, lead: k.lead }, S.get().calc) };
+});
+on('openProject', async ({ id, which }) => { await need(); const w = await places(id), f = which === 'jip' ? w.jip : w.base; if (!f) throw new Error(w.saved[which === 'jip' ? 'jip' : 'project'] ? 'This folder was not found on this PC. Check that OneDrive is running.' : 'No folder is saved for this project in the DGA app.'); const e = await shell.openPath(f); if (e) throw new Error(e); return { ok: true }; });
+on('deadline', (a) => K.deadline(a, S.get().calc));
+on('saveDeadline', ({ root, delivery, pages, type, measure }) => { if (!/^[0-9a-f-]{36}$/i.test(String(root))) throw new Error('Unknown project.'); const l = load('deadlines.json', {}); l[root] = { ...(K.isDate(delivery) ? { delivery } : {}), ...(Number(pages) > 0 ? { pages: Number(pages) } : {}), ...(K.TYPES[type] ? { type } : {}), ...(measure !== '' && measure != null && Number(measure) >= 0 ? { measure: Number(measure) } : {}), at: Date.now() }; save('deadlines.json', l); return { ok: true }; });
+on('calc', ({ calc }) => { S.setCalc(calc); return view(); });
+on('print', () => new Promise((ok) => win.webContents.print({ printBackground: false }, (done, why) => ok(done || /cancel/i.test(why || '') ? { ok: true } : { error: 'Printing did not work: ' + why }))));
+on('copy', ({ text }) => { clipboard.writeText(String(text).slice(0, 60000)); return { ok: true }; });
+on('claude', async ({ text }) => { clipboard.writeText(String(text).slice(0, 60000)); await shell.openExternal('https://claude.ai/new'); return { ok: true }; });
+// Quote compare
+const read = new Map();
+async function keepQuote(q, extra) { if (q.scanned) throw new Error(`${q.fileName} is a scan, so it cannot be compared.`); if (!q.items.length) throw new Error(`No items were found in ${q.fileName}. Is it a DGA quote?`); const id = 'c' + (++seq); if (read.size > 30) read.clear(); read.set(id, q); return { id, name: q.fileName, aq: q.aq, count: q.items.length, ...extra }; }
+on('cmpFile', async ({ file, name, bytes, ask }) => { if (ask) { const r = await dialog.showOpenDialog(win, { title: 'Choose a quote PDF', filters: [{ name: 'Quote PDF', extensions: ['pdf'] }], properties: ['openFile'] }); if (r.canceled) return null; file = r.filePaths[0]; } const nm = name || path.basename(file || ''); if (!/\.pdf$/i.test(nm)) throw new Error('Only quote PDFs can be compared.'); let q; try { q = await readQuote(bytes ? Buffer.from(bytes) : fs.readFileSync(file), nm); } catch (_e) { throw new Error(`${nm} could not be read.`); } return keepQuote(q); });
+on('cmpProject', async ({ id }) => {
+  await need(); const [l, r] = await both(), p = H.one(l, r, id, S.get().calc.breaks), w = await places(id); if (!w.base && !w.jip) throw new Error('This project’s folders were not found on this PC, so its quotes cannot be read.'); const got = [], bad = [];
+  for (const x of F.projectQuotes(w.base, w.jip, p.aq).filter((q) => !q.other && !q.variation).slice(0, 6)) { if (got.length === 2) break; try { got.push(await keepQuote(await Pack.quoteOf(x), { where: x.where })); } catch (e) { bad.push(e.message); } }
+  return { a: got[1] || null, b: got[0] || null, text: (got.length === 2 ? '' : got.length ? 'Only one readable quote was found for this project. Drop the other one.' : 'No readable quote was found for this project. Drop two quotes.') + (bad.length ? ' ' + bad.join(' ') : '') };
+});
+on('cmpRun', async ({ a, b }) => { const x = read.get(a), y = read.get(b); if (!x || !y) throw new Error('Choose both quotes again.'); const r = compare(x, y); let match = []; if (y.aq && (await D.status()).on) { try { const k = D.dig(y.aq); match = (await D.projects()).filter((p) => D.dig(p.aq_jn) === k && p.zone !== 'archive' && !p.partial_root).map((p) => ({ id: p.id, jn: p.jn || '', aq: p.aq_jn || '', address: p.address || p.builder_address || '' })); } catch (_e) { /* the comparison still shows */ } } return { ...r, match }; });
+on('note', async ({ file, name, bytes, ask }) => {
+  if (ask) { const r = await dialog.showOpenDialog(win, { title: 'Choose the team note email', filters: [{ name: 'Outlook email', extensions: ['msg'] }], properties: ['openFile'] }); if (r.canceled) return null; file = r.filePaths[0]; }
+  const nm = name || path.basename(file || ''); if (!/\.msg$/i.test(nm)) throw new Error(/\.eml$/i.test(nm) ? 'This is an .eml file. In Outlook, download the email as MSG.' : 'Only Outlook .msg emails can be checked here.');
+  const m = readMail(bytes ? Buffer.from(bytes) : fs.readFileSync(file)), quotes = []; for (const p of m.pdfs) { if (!/quote|variation|\bAQ|_AQ|QN\d/i.test(p.name)) continue; let aq = nameInfo(p.name).aq; if (!aq) { try { aq = (await readQuote(p.data, p.name)).aq; } catch (_e) { /* named only */ } } quotes.push({ fileName: p.name, aq }); }
+  let list = null, warn = ''; if ((await D.status()).on) { try { list = await D.projects(true); } catch (e) { warn = e.message; } } const r = checkNote(m, quotes, list); return { ...r, subject: m.subject, from: m.from, date: m.date, file: nm, warn };
+});
 function tick() {
   try {
     if (Jobs.list().items.some((x) => x.test && !x.check && x.status === 'waiting') && !(S.get().test && lockNow().ok)) Jobs.takeBack('Taken back: the DGA app closed, or Test was turned off, before it started. Nothing was changed.');
@@ -95,7 +132,7 @@ app.setAppUserModelId('com.azvalencia.myassistant.pc'); // the same as appId, or
 app.on('second-instance', showWin);
 app.on('before-quit', () => { quitting = true; try { Jobs.takeBack('Taken back: My Assistant was closed before the DGA app started it. Nothing was changed.'); } catch (_e) { /* not started yet */ } });
 app.whenReady().then(() => {
-  Jobs.init(path.join(app.getPath('appData'), 'MyAssistant-DGA'), store('jobs.json'));
+  Jobs.init(path.join(app.getPath('appData'), 'MyAssistant-DGA'), store('jobs.json'), store('history.json'));
   S.init(store('settings.json'), path.join(app.getPath('appData'), 'dga-drafting-app', 'prefs.json')); nativeTheme.themeSource = S.get().look;
   if (S.once('v050')) { startup(); Jobs.mark(Object.fromEntries(Jobs.list().items.map((x) => [x.id, { told: true, toldWait: true }]))); } // old jobs are not announced again
   win = new BrowserWindow({ width: 1280, height: 900, minWidth: 980, minHeight: 640, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f5f7', title: 'My Assistant', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });

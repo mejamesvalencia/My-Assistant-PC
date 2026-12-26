@@ -1,4 +1,4 @@
-My Assistant for PC 0.5.0 - full source (26 Dec 2026)
+My Assistant for PC 0.6.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -8,3 +8,8 @@ Keep the same: appId, productName "My Assistant", name "my-assistant-pc" (instal
 
 0.5.0: src/settings.js (settings, folders, Test safety lock), src/notify.js (notifications, icon beside the clock). The lock is enforced in main.js (gate).
 It reads %APPDATA%\dga-drafting-app\prefs.json (DGA app 0.3.10: folders, mainFolder, testMode, testFolder, testJipFolder). Never write that file.
+
+0.6.0: Home, Projects and Tools (ui/work.js, loaded before app.js). They only read. src/calc.js = working days, week names, deadline (lead times ONLY for the shop
+drawing deadline). src/home.js = what Home / search / History show. src/pack.js = Job Pack, read fresh from the project folder. src/compare.js = two quotes. src/note.js = team note.
+Database columns are those of DGA app 0.3.10: projects, project_revisions, project_transfers, project_change_log.
+New files in the user data folder: history.json (30 days of sent jobs), deadlines.json (delivery dates typed per project).
