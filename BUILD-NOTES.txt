@@ -1,7 +1,7 @@
 My Assistant for PC 0.5.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
-On Linux without Wine: in node_modules/app-builder-lib/out/targets/nsis/NsisTarget.js change
-  if ((0, macosVersion_1.isMacOsCatalina)()) {   to   if (process.platform !== 'win32') {
+Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
+fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
 Release files (dist): Setup .exe, .exe.blockmap, latest.yml. Release tag: v<version>.
 Keep the same: appId, productName "My Assistant", name "my-assistant-pc" (installed copies and the user data folder depend on them).
 0.3.0 here was rebuilt from the installed 0.2.0 plus the recorded 0.3.0 edits.
