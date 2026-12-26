@@ -110,8 +110,8 @@ function calcSettings() {
   <b>Dec–Jan break, both days included</b>${c.breaks.map((b, i) => `<div class="row"><input class="dt" type="date" aria-label="Break starts" data-w="bset" data-k="bset|${i}|from" data-v="${i}|from" value="${b.from}"> to <input class="dt" type="date" aria-label="Break ends" data-w="bset" data-k="bset|${i}|to" data-v="${i}|to" value="${b.to}"><button class="x" data-a="bdel" data-v="${i}" data-id="bdel-${i}">Remove</button></div>`).join('')}<div class="row"><button class="bt" data-a="badd" data-id="badd">Add the next break</button></div><span class="mut">Keep the old ones: they are needed to count past working days.</span></div></div></div>`;
 }
 async function saveCalc(calc) { const r = await ma.calc({ calc }); CE = r.error || ''; if (!r.error) { S = { ...S }; useS(r); sum(); HM.d = null; } if (P === 'settings') drawSettings(); }
-function pageOpened(p) { if (p === 'home') { loadHome(); } if (p === 'projects') { loadList(); loadHist(); if (PJ.p) { openP(PJ.id, PJ.tab); } } if (p === 'tools') sum(); if (p === 'timeline') loadTime(); }
-function connected() { HM.d = null; PJ.list = null; TM.d = null; TM.sum = TM.why = null; if (!G.on) { HM.err = ''; PJ.p = null; PJ.id = ''; PJ.run++; } if (['home', 'projects', 'timeline'].includes(P)) pageOpened(P); }
+function pageOpened(p) { if (p === 'home') { loadHome(); } if (p === 'projects') { loadList(); loadHist(); if (PJ.p) { openP(PJ.id, PJ.tab); } } if (p === 'tools') sum(); if (p === 'timeline') loadTime(); if (p === 'records') loadRec(true); }
+function connected() { HM.d = null; PJ.list = null; TM.d = null; TM.sum = TM.why = null; if (!G.on) { HM.err = ''; PJ.p = null; PJ.id = ''; PJ.run++; } if (['home', 'projects', 'timeline', 'records'].includes(P)) pageOpened(P); }
 setInterval(() => { if (P === 'home' && document.visibilityState === 'visible') loadHome(); }, 60000);
 const W = {
   wconn: async () => { if (G.saved) { G = await ma.dgaStatus(); connected(); draw(); if (G.on) loadG(); return; } go('jobs'); A.gopen(); }, hfresh: () => { loadHome(true); drawHome(); }, hf: (v) => { HM.f = v; drawHome(); },

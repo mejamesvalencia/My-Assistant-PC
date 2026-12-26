@@ -1,7 +1,7 @@
-// My Assistant for PC 0.7.0: Work > Home, Jobs, Projects, Timeline, Tools, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
+// My Assistant for PC 0.8.0: Work > Home, Jobs, Projects, Timeline, Tools, Records, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -119,6 +119,16 @@ on('note', async ({ file, name, bytes, ask }) => {
   const m = readMail(bytes ? Buffer.from(bytes) : fs.readFileSync(file)), quotes = []; for (const p of m.pdfs) { if (!/quote|variation|\bAQ|_AQ|QN\d/i.test(p.name)) continue; let aq = nameInfo(p.name).aq; if (!aq) { try { aq = (await readQuote(p.data, p.name)).aq; } catch (_e) { /* named only */ } } quotes.push({ fileName: p.name, aq }); }
   let list = null, warn = ''; if ((await D.status()).on) { try { list = await D.projects(true); } catch (e) { warn = e.message; } } const r = checkNote(m, quotes, list); return { ...r, subject: m.subject, from: m.from, date: m.date, file: nm, warn };
 });
+// Drafting Records. The Google key is kept encrypted by Windows, like the DGA sign-in. Everything about when and what to write is in src/book.js and src/records.js.
+const gk = () => store('google.bin');
+GS.init({ get: () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(gk()))); } catch (_e) { return null; } }, set: (v) => { if (!v) { fs.rmSync(gk(), { force: true }); return; } if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot encrypt the key on this PC, so it was not saved.'); fs.writeFileSync(gk(), safeStorage.encryptString(JSON.stringify(v))); } });
+Rec.init(() => load('records.json', {}), (v) => save('records.json', v), { need, test: () => S.get().test || S.clash(), tests: () => [...Jobs.list().items, ...Jobs.history()].filter((x) => x.test && x.kind === 'new' && x.projectId).map((x) => x.projectId) });
+on('rec', () => Rec.view()); on('recCheck', () => Rec.check()); on('recForget', () => Rec.forget()); on('recBack', () => Rec.back());
+on('recKey', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose the Google key file', filters: [{ name: 'Google key file', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return Rec.view(); if (fs.statSync(r.filePaths[0]).size > 20000) throw new Error('This is not the Google key file.'); return Rec.key(fs.readFileSync(r.filePaths[0], 'utf8')); });
+on('recLink', ({ url }) => Rec.link(url)); on('recMode', ({ mode }) => Rec.mode(mode)); on('recSince', ({ day }) => Rec.since(day)); on('recSkip', (a) => Rec.skip(a)); on('recSolve', (a) => Rec.solve(a));
+on('recAdd', ({ picks }) => { if (!Array.isArray(picks) || !picks.length || picks.length > 500) throw new Error('Nothing was chosen.'); return Rec.add(picks); });
+on('recOpen', async ({ tab, row }) => { await shell.openExternal(Rec.urlOf(tab, row)); return { ok: true }; });
+async function recTick() { try { const n = await Rec.tick(); if (n && S.get().rec) Note.pop('Drafting Records', `${n} line${n === 1 ? ' is' : 's are'} waiting for your OK.`, S.get().snd); if (win && !win.isDestroyed()) win.webContents.send('records'); } catch (e) { console.error('records', e.message); } }
 function tick() {
   try {
     if (Jobs.list().items.some((x) => x.test && !x.check && x.status === 'waiting') && !(S.get().test && lockNow().ok)) Jobs.takeBack('Taken back: the DGA app closed, or Test was turned off, before it started. Nothing was changed.');
@@ -144,7 +154,7 @@ app.whenReady().then(() => {
   U.init(app, (s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); }, () => S.get().auto);
   Note.init(showWin, () => { quitting = true; app.quit(); }); Note.setTray(S.get().tray);
   win.on('close', (e) => { if (quitting || !S.get().tray) return; e.preventDefault(); win.hide(); if (S.once('tray')) Note.pop('My Assistant is still running', 'It stays beside the clock. Right-click its icon to quit.', false); });
-  win.on('query-session-end', () => { quitting = true; }); setInterval(tick, 3000); tick();
+  win.on('query-session-end', () => { quitting = true; }); setInterval(tick, 3000); tick(); setTimeout(recTick, 20000); setInterval(recTick, 5 * 60000);
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 });
 app.on('window-all-closed', () => app.quit());

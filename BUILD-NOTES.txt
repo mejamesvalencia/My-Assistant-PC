@@ -1,4 +1,4 @@
-My Assistant for PC 0.7.0 - full source (26 Dec 2026)
+My Assistant for PC 0.8.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -17,3 +17,9 @@ New files in the user data folder: history.json (30 days of sent jobs), deadline
 0.7.0: Timeline (src/timeline.js, ui/time.js, loaded between work.js and app.js; all ui files share one set of names, so never reuse a function name). It only reads.
 Places on the chart are weekdays counted from Monday 3 Jan 2000. The chart is SVG with plain attributes because the page blocks inline styles. One bar per revision.
 H.counts in src/home.js gives the received / sent numbers for both Home and the Timeline, so they always agree. Due date moves come from project_change_log.
+
+0.8.0: Records (ui/rec.js, loaded between time.js and app.js). The only part that writes outside this PC, and only to the Google Sheet the user connected.
+src/gsheet.js = Google access with a service account (its own Google address; the sheet is shared with it). Key: google.bin, encrypted by Windows. Never put the key or the sheet link in this repo.
+src/records.js = the rules only (what is missing, what differs). TAB holds the columns and the headings that must still be there; if a heading moved, nothing is written.
+src/book.js = remembers choices (records.json), reads again before writing, writes everything in one request, then reads back. Automatic runs every 5 minutes, waits 10 minutes after something is created, and stops at more than 15 lines at once.
+Weeks use K.week (the week belongs to the month its Wednesday is in). The DGA app's own Records page counts weeks differently (by day of the month), so its week names can differ from the sheet.

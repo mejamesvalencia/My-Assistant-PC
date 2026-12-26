@@ -4,7 +4,7 @@ const URL_ = process.env.MA_DGA_URL || 'https://mbbgpltectzrxtxfkkqf.supabase.co
 let store, sess = null, cache = null, renewing = null;
 const COLS = 'id,jn,aq_jn,title,builder,address,builder_address,zone,stage,project_type,is_urgent,partial_name,partial_root,partial_channels,partial_merged_at,sort_order,archive_reason,created_at';
 // Dates and counts for Home, Projects and Tools (DGA app 0.3.10). If the database does not have them, or the Priority mark, it is asked again without.
-const MORE = ',received_at,oz_received_at,date_sent_to_sales,oz_date_sent_to_sales,date_sent_to_client,oz_date_sent_to_client,zone_changed_at,is_oz,is_dga,active_channel,oz_is_urgent,client_approved,oz_client_approved,assigned_drafter,oz_assigned_drafter,due_date,item_count,oz_item_count,page_count,oz_page_count,salesperson', PP = ',partial_parent', IP = ',is_priority';
+const MORE = ',received_at,oz_received_at,date_sent_to_sales,oz_date_sent_to_sales,date_sent_to_client,oz_date_sent_to_client,zone_changed_at,is_oz,is_dga,active_channel,oz_is_urgent,client_approved,oz_client_approved,assigned_drafter,oz_assigned_drafter,due_date,item_count,oz_item_count,page_count,oz_page_count,production_item_count,oz_production_item_count,salesperson', PP = ',partial_parent', IP = ',is_priority';
 const ASK = [COLS + MORE + PP + IP, COLS + MORE + PP, COLS + MORE + IP, COLS + MORE, COLS + IP, COLS]; let ask = 0;
 async function call(path, opt = {}, token) {
   let r; try { r = await fetch(URL_ + path, { ...opt, signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || KEY), ...(opt.headers || {}) } }); } catch (_e) { throw new Error('Could not reach the DGA database. Check your internet connection.'); }
@@ -34,7 +34,7 @@ async function projects(fresh) {
 let revCache = null;
 async function revisions(fresh) {
   if (!fresh && revCache && Date.now() - revCache.t < 60000) return revCache.v; const out = [];
-  for (let i = 0; i < 100; i++) { const p = await call(`/rest/v1/project_revisions?select=*&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); out.push(...p.map((r) => ({ id: r.id, project_id: r.project_id, rev_no: r.rev_no, received_at: r.received_at, sales_at: r.sales_at, sent_at: r.sent_at, drafter: r.drafter, pages: r.pages, description: r.description, origin: r.origin }))); if (p.length < 1000) break; }
+  for (let i = 0; i < 100; i++) { const p = await call(`/rest/v1/project_revisions?select=*&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); out.push(...p.map((r) => ({ id: r.id, project_id: r.project_id, rev_no: r.rev_no, received_at: r.received_at, sales_at: r.sales_at, sent_at: r.sent_at, drafter: r.drafter, pages: r.pages, description: r.description, origin: r.origin, created_at: r.created_at }))); if (p.length < 1000) break; }
   revCache = { t: Date.now(), v: out }; return out;
 }
 const UU = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

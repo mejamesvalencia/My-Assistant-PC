@@ -2,8 +2,8 @@
 // The DGA app's settings file is only READ here. My Assistant never writes it.
 const fs = require('fs'), path = require('path'), F = require('./folders'), K = require('./calc');
 let file = '', prefsFile = '';
-const DEF = { same: true, test: false, own: {}, look: 'dark', find: true, qip: true, note: true, win: true, tray: true, done: true, chk: true, wait: true, snd: false, auto: true };
-const FLAGS = ['same', 'test', 'find', 'qip', 'note', 'win', 'tray', 'done', 'chk', 'wait', 'snd', 'auto'], KEYS = ['project', 'jip', 'qip', 'testProject', 'testJip'];
+const DEF = { same: true, test: false, own: {}, look: 'dark', find: true, qip: true, note: true, win: true, tray: true, done: true, chk: true, wait: true, snd: false, auto: true, rec: true };
+const FLAGS = ['same', 'test', 'find', 'qip', 'note', 'win', 'tray', 'done', 'chk', 'wait', 'snd', 'auto', 'rec'], KEYS = ['project', 'jip', 'qip', 'testProject', 'testJip'];
 const read = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_e) { return null; } };
 let cur = null;
 function get() {
