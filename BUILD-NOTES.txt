@@ -1,4 +1,4 @@
-My Assistant for PC 0.6.0 - full source (26 Dec 2026)
+My Assistant for PC 0.7.0 - full source (26 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -13,3 +13,7 @@ It reads %APPDATA%\dga-drafting-app\prefs.json (DGA app 0.3.10: folders, mainFol
 drawing deadline). src/home.js = what Home / search / History show. src/pack.js = Job Pack, read fresh from the project folder. src/compare.js = two quotes. src/note.js = team note.
 Database columns are those of DGA app 0.3.10: projects, project_revisions, project_transfers, project_change_log.
 New files in the user data folder: history.json (30 days of sent jobs), deadlines.json (delivery dates typed per project).
+
+0.7.0: Timeline (src/timeline.js, ui/time.js, loaded between work.js and app.js; all ui files share one set of names, so never reuse a function name). It only reads.
+Places on the chart are weekdays counted from Monday 3 Jan 2000. The chart is SVG with plain attributes because the page blocks inline styles. One bar per revision.
+H.counts in src/home.js gives the received / sent numbers for both Home and the Timeline, so they always agree. Due date moves come from project_change_log.

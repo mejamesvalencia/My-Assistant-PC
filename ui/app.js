@@ -90,7 +90,7 @@ function pend() {
   return `<div class="row"><h2 class="grow">Pending new projects</h2>${G.on ? '<button class="x" data-a="grefresh">Refresh</button>' : ''}</div><div class="qs">${col('priority', 'Priority queue (urgent first)')}${col('usual', off ? 'Usual queue (urgent first)' : 'Usual queue')}</div>`;
 }
 function draw() {
-  drawTop(); if (P === 'settings') return drawSettings(); if (P === 'home') return drawHome(); if (P === 'projects') return drawProjects(); if (P === 'tools') return drawTools(); app.dataset.p = P;
+  drawTop(); if (P === 'settings') return drawSettings(); if (P === 'home') return drawHome(); if (P === 'projects') return drawProjects(); if (P === 'tools') return drawTools(); if (P === 'timeline') return drawTime(); app.dataset.p = P;
   const y = app.scrollTop, act = document.activeElement, fk = act && act.dataset ? act.dataset.f : null, pos = fk ? act.selectionStart : 0;
   const gv = gForm && $('#gf') ? { e: $('#gf').email.value, p: $('#gf').password.value } : null;
   let h = `<h1>Jobs</h1>${dgaBar()}<button class="drop" data-a="browse">${busy || 'Drop an Outlook email (.msg) or a quote PDF here'}<span class="mut">${J ? esc(J.file) + ' · ' : ''}or click to browse</span></button>`;

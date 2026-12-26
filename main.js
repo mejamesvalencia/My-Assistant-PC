@@ -1,7 +1,7 @@
-// My Assistant for PC 0.6.0: Work > Home, Jobs, Projects, Tools, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
+// My Assistant for PC 0.7.0: Work > Home, Jobs, Projects, Timeline, Tools, and Settings. Reads emails, quotes and folders. It never changes, moves or deletes those files.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme } = require('electron');
 const fs = require('fs'), path = require('path');
-const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note');
+const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note');
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -45,7 +45,7 @@ on('flipUrgent', ({ id }) => { const l = load('pending.json', []).map((x) => (x.
 // The DGA sign-in is kept as a token encrypted by Windows. The password is never saved.
 const tok = () => store('dga.bin');
 D.init({ get: () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(tok()))); } catch (_e) { return null; } }, set: (v) => { try { if (v && safeStorage.isEncryptionAvailable()) fs.writeFileSync(tok(), safeStorage.encryptString(JSON.stringify(v))); else fs.rmSync(tok(), { force: true }); } catch (e) { console.error('token', e.message); } } });
-on('dgaStatus', () => D.status()); on('dgaSignIn', ({ email, password }) => D.signIn(String(email).trim(), String(password))); on('dgaSignOut', () => D.signOut());
+on('dgaStatus', () => D.status()); on('dgaSignIn', ({ email, password }) => D.signIn(String(email).trim(), String(password))); on('dgaSignOut', () => { line = null; return D.signOut(); });
 on('jobs', () => Jobs.list()); on('jobCancel', ({ id }) => Jobs.cancel(id));
 on('jobMoved', (a) => Jobs.setMoved(a)); on('jobDropChecks', () => { Jobs.dropChecks(); return Jobs.list(); });
 on('openFolder', async ({ id, which }) => { const f = Jobs.folder(id, which); if (!f || !F.isDir(f)) return { error: 'This folder is not on this PC.' }; const e = await shell.openPath(f); return e ? { error: e } : { ok: true }; });
@@ -83,6 +83,10 @@ const need = async () => { const s = await D.status(); if (!s.on) throw new Erro
 const both = (fresh) => Promise.all([D.projects(fresh), D.revisions(fresh)]);
 on('home', async ({ fresh }) => { await need(); const [l, r] = await both(fresh); return { ...H.home(l, r, S.get().calc.breaks), at: Date.now(), dated: D.dated() }; });
 on('projects', async ({ q, fresh }) => { await need(); return H.search(await D.projects(fresh), q); });
+// Work timeline. The last one built is kept for its week, range and job cards.
+let line = null; const lined = () => { if (!line) throw new Error('Press Refresh to read the timeline again.'); return line; };
+on('timeline', async ({ fresh }) => { await need(); const [[l, r], due] = await Promise.all([both(fresh), D.dueMoves(fresh)]); line = T.build(l, r, S.get().calc.breaks, new Date(), due || []); return { ...T.show(line), at: Date.now(), dated: D.dated(), noDue: !due }; });
+on('timeSum', ({ w1, w2 }) => T.sum(lined(), w1, w2)); on('timeWhy', ({ id, n }) => T.why(lined(), id, n)); on('timeCopy', ({ w1, w2 }) => { clipboard.writeText(T.report(T.sum(lined(), w1, w2))); return { ok: true }; });
 on('history', () => Jobs.history());
 const places = async (id) => { const p = await D.full(id), m = p.partial_root && (!p.folder_path || !p.jip_path) ? await D.full(p.partial_root) : p; return { base: S.local(p.folder_path || m.folder_path), jip: S.local(p.jip_path || m.jip_path), saved: { project: !!(p.folder_path || m.folder_path), jip: !!(p.jip_path || m.jip_path) } }; };
 const typed = (root) => load('deadlines.json', {})[root] || {};

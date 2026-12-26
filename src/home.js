@@ -21,8 +21,16 @@ function round(p, revs, now, breaks) {
 const line = (r) => (r.state === 'sales' ? `with sales${r.withSales == null ? '' : ' for ' + days(r.withSales)}` : r.state === 'pending' ? `waiting to be started${r.drafting == null ? '' : ', received ' + days(r.drafting) + ' ago'}` : r.state === 'final' ? 'in finalization' : r.state === 'client' ? 'with the client' : `drafting${r.drafting == null ? '' : ' for ' + days(r.drafting)}`);
 const face = (p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', builder: p.builder || '' });
 const status = (p) => (p.partial_merged_at ? 'Merged part' : p.zone === 'ongoing' ? STAGE[p.stage] || 'Ongoing' : p.zone === 'archive' && p.archive_reason ? `Archive, ${p.archive_reason}` : ZONE[p.zone] || p.zone || '');
+// The projects that carry the work: a split project counts by its parts.
+const leaves = (list) => list.filter((p) => !p.partial_merged_at && !(p.partial_root ? kids(family(list, p.id), p) : list.some((x) => x.partial_root === p.id && !x.partial_merged_at)));
+// Received and sent between two dates. Home and the Timeline both use this, so they always agree.
+function counts(list, R, A, B) {
+  const by = new Map(list.map((p) => [p.id, p])), inW = (t) => { const d = Date.parse(t); return d >= +A && d < +B; }, rootOf = (id) => { const p = by.get(id); return p.partial_root || p.id; }, main = list.filter((p) => !p.partial_root);
+  const ev = (k, pk) => new Set([...R.filter((r) => inW(r[k])).map((r) => rootOf(r.project_id)), ...main.filter((p) => inW(either(p, pk))).map((p) => p.id)]).size;
+  return { received: main.filter((p) => inW(either(p, 'received_at') || p.created_at)).length, revisions: R.filter((r) => r.rev_no > 0 && inW(r.received_at)).length, sales: ev('sales_at', 'date_sent_to_sales'), client: ev('sent_at', 'date_sent_to_client') };
+}
 function home(list, revs, breaks, now = new Date()) {
-  const R = copies(revs, list), by = new Map(list.map((p) => [p.id, p])), rows = [], leaf = list.filter((p) => !p.partial_merged_at && !(p.partial_root ? kids(family(list, p.id), p) : list.some((x) => x.partial_root === p.id && !x.partial_merged_at)));
+  const R = copies(revs, list), by = new Map(list.map((p) => [p.id, p])), rows = [], leaf = leaves(list);
   let drafting = new Set(); const jn = new Map();
   for (const p of leaf) {
     if (p.zone === 'archive' || p.zone === 'on_hold') continue; const r = round(p, R, now, breaks), f = face(p), appr = !!ch(p, 'client_approved'), hit = [];
@@ -33,9 +41,8 @@ function home(list, revs, breaks, now = new Date()) {
     const top = by.get(f.root) || p; if (!p.jn && !top.jn && p.zone !== 'others' && p.project_type !== 'other' && !jn.has(f.root)) { const d = K.workdays(either(top, 'received_at') || top.created_at, now, breaks); jn.set(f.root, { ...face(top), hit: [['jn', `Received ${days(d)} ago`]], n: d }); }
   }
   for (const [root, x] of jn) { const same = rows.filter((y) => y.root === root); if (same.length) same[0].hit.push(['jn', 'No JN yet']); else rows.push(x); }
-  const W = K.week(now), inW = (t) => { const d = Date.parse(t); return d >= +W.from && d < +W.to; }, set = (a) => new Set(a).size, rootOf = (id) => { const p = by.get(id); return p.partial_root || p.id; }, main = list.filter((p) => !p.partial_root);
-  const ev = (k, pk) => set([...R.filter((r) => inW(r[k])).map((r) => rootOf(r.project_id)), ...main.filter((p) => inW(either(p, pk))).map((p) => p.id)]);
-  return { rows: rows.sort((a, b) => ['urgent', 'over', 'jn'].indexOf(a.hit[0][0]) - ['urgent', 'over', 'jn'].indexOf(b.hit[0][0]) || b.n - a.n), week: { name: W.name, received: main.filter((p) => inW(either(p, 'received_at') || p.created_at)).length, revisions: R.filter((r) => r.rev_no > 0 && inW(r.received_at)).length, sales: ev('sales_at', 'date_sent_to_sales'), client: ev('sent_at', 'date_sent_to_client'), drafting: drafting.size } };
+  const W = K.week(now);
+  return { rows: rows.sort((a, b) => ['urgent', 'over', 'jn'].indexOf(a.hit[0][0]) - ['urgent', 'over', 'jn'].indexOf(b.hit[0][0]) || b.n - a.n), week: { name: W.name, ...counts(list, R, W.from, W.to), drafting: drafting.size } };
 }
 const fold = (s) => String(s || '').toLowerCase().replace(/[’'`]/g, '').replace(/[^a-z0-9/]+/g, ' ').trim();
 function search(list, q) {
@@ -57,4 +64,4 @@ function history(list, revs, id, { moves, changes }) {
   changes.filter((c) => ids.includes(c.project_id)).forEach((c) => add(c.changed_at, String(c.action || '').replace(/^./, (a) => a.toUpperCase()) + tag(c.project_id) + (c.details ? ': ' + c.details : ''), c.changed_by_name, /due date|urgent|priority|\bJN\b|receive date|date sent|client approved|created the project|approval/i.test(c.action || '')));
   return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
-module.exports = { home, search, one, history, family, dig: D.dig };
+module.exports = { copies, leaves, counts, face, status, round, home, search, one, history, family, dig: D.dig };
