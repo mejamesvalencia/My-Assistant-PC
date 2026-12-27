@@ -1,4 +1,4 @@
-// My Assistant for PC 0.13.1: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Mails, Money, Inventory. Both > Calendar, Connections, My PCs, Settings.
+// My Assistant for PC 0.14.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Mails, Money, Inventory, Interests. Both > Calendar, Chat, Vault, Connections, My PCs, Settings.
 // Work reads emails, quotes and folders, and never changes, moves or deletes those files. The Personal side is in src/me.js.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut, protocol } = require('electron');
 const fs = require('fs'), path = require('path');
@@ -184,7 +184,7 @@ app.whenReady().then(() => {
   Jobs.init(path.join(app.getPath('appData'), 'MyAssistant-DGA'), store('jobs.json'), store('history.json'));
   S.init(store('settings.json'), path.join(app.getPath('appData'), 'dga-drafting-app', 'prefs.json')); nativeTheme.themeSource = S.get().look;
   if (S.once('v050')) { startup(); Jobs.mark(Object.fromEntries(Jobs.list().items.map((x) => [x.id, { told: true, toldWait: true }]))); } // old jobs are not announced again
-  Me.init({ on, load, save, store, both, dueRows, breaks: () => S.get().calc.breaks, win: () => win, show: showWin, pop: (t, b) => Note.pop(t, b, S.get().snd), busy: () => writing > 0 || Jobs.list().items.some((x) => !x.check && x.status === 'working') });
+  Me.init({ need, insight: async (q, spec) => { const c = await insight(), a = I.answer(c, spec && Array.isArray(spec.ids) ? spec : I.read(c, String(q).slice(0, 300))); return a; }, workHome: async () => { await need(); const [l, r] = await both(); return H.home(l, r, S.get().calc.breaks); }, newJobs: async () => { const own = load('pending.json', []); try { await need(); return { own, dga: (await D.pending()).items, warn: '' }; } catch (e) { return { own, dga: [], warn: e.message }; } }, on, load, save, store, both, dueRows, breaks: () => S.get().calc.breaks, win: () => win, show: showWin, pop: (t, b) => Note.pop(t, b, S.get().snd), busy: () => writing > 0 || Jobs.list().items.some((x) => !x.check && x.status === 'working') });
   win = new BrowserWindow({ width: 1280, height: 900, minWidth: 980, minHeight: 640, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f5f7', title: 'My Assistant', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   win.webContents.setWindowOpenHandler(({ url }) => { if (Me.reading() && /^(https?|mailto):/i.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); win.webContents.on('will-navigate', (e) => e.preventDefault()); // a link clicked in an opened email goes to the browser
   U.init(app, (s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); }, () => S.get().auto);

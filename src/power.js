@@ -19,4 +19,4 @@ async function act(k) {
   const r = k === 'lock' ? await run(path.join(SYS, 'rundll32.exe'), ['user32.dll,LockWorkStation']) : k === 'sleep' ? await ps("Add-Type -AssemblyName System.Windows.Forms; if([System.Windows.Forms.Application]::SetSuspendState('Suspend',$false,$false)) { 'MA|yes' } else { 'MA|no' }", 0x7fffffff) : await run(path.join(SYS, 'shutdown.exe'), [k === 'restart' ? '/r' : '/s', '/t', '0']);
   if (k === 'sleep' ? /MA\|no/.test(r.out) || !/MA\|/.test(r.out) : r.code !== 0) throw new Error('Windows did not accept it' + (r.err ? ': ' + r.err.trim().slice(0, 160) : '.')); return { ok: true };
 }
-module.exports = { ACTS, check, act, checkLine, works: WIN || !!FAKE };
+module.exports = { ps, ACTS, check, act, checkLine, works: WIN || !!FAKE };

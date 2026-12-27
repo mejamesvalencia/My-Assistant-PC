@@ -11,7 +11,7 @@ function findBills(q, bills) { const w = parts(q); if (!w.length) return []; con
 function guess(note, d) { const w = parts(note); if (!w.length) return ''; const hit = (s) => { const n = parts(s); return w.some((x) => n.includes(x)); }, t = [...(d.tx || [])].sort((a, b) => b.at - a.at).find((x) => x.cat && !/^Recurring ·/.test(x.note) && hit(x.note)); if (t && d.cats.some((c) => c.id === t.cat)) return t.cat; const c = d.cats.find((x) => hit(x.name)); return c ? c.id : ''; }
 function read(text, d) {
   const raw = String(text || '').trim().slice(0, 300), s = raw.toLowerCase(), no = (t, x) => ({ kind: 'none', t, s: x }); if (!s) return null;
-  if (/^(remind me|ipaalala|paalala)/.test(s) || /\b(shopping|grocery|mamimili|mag-?grocery)\b/.test(s) && !/\d/.test(s)) return no('Reminders go to NoteApp, which is not connected yet.', 'That comes in a later version. Bills and expenses work now.');
+  if (/^(remind me|ipaalala|paalala)/.test(s) || /\b(shopping|grocery|mamimili|mag-?grocery)\b/.test(s) && !/\d/.test(s)) return ({ kind: 'tochat', t: 'Chat can add this reminder.', s: 'You see it first, and nothing is added until you say so.' });
   if (!d || d.status !== 'ok') return no('The Budget app is not connected yet.', 'Sign in with Google on Connections first.');
   const paid = /^(?:i\s+|i've\s+)?(?:just\s+)?(?:paid|bayad na(?: ang)?|nabayaran(?: ko)?(?: na)?(?: ang)?|binayaran(?: ko)?(?: na)?(?: ang)?|nagbayad(?: ako)?(?: na)?(?: ng| sa)?)\b\s*(.*)$/.exec(s) || /^(.*?)\s+(?:is\s+)?(?:paid|bayad na)$/.exec(s), a = amountIn(raw);
   if (paid) {

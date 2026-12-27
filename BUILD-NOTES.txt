@@ -1,4 +1,4 @@
-My Assistant for PC 0.13.1 - full source (27 Dec 2026)
+My Assistant for PC 0.14.0 - full source (27 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -85,3 +85,18 @@ Add expense = a cardPurchases document plus its cb- line, like CardRepository.ad
 Tests only: MA_COIN_URL (one stand-in server for exchanges and prices).
 
 0.13.1: issue number of The Valencia Daily (B.issue in src/daybook.js). 27 Dec 2026 = Vol. 1, No. 001, one more each day; after No. 999 comes the next volume, No. 001. It counts days, not papers made. THE PHONE APP should count the same.
+
+0.14.0: Interests (Personal), Chat and Vault (both modes).
+src/chat.js = one conversation, fixed rules, no AI. think() chooses the rule; the order matters. It reuses personal.js, stuff.js, calend.js, insights.js, pcs.js. A rule that adds something returns cards + run(); nothing runs before yes(). Undo functions live in memory only, so an old message has no Undo after a restart.
+Messages from the Personal side have p: true and are hidden while the PIN is not typed. Kept 30 days in chat.bin (encrypted); options in chat.json. A line that looks like a card number, password or code is not kept (bad() of vault.js).
+Chat must NEVER read the Vault. The only link between them is bad() and the button "Open Vault".
+src/noteapp.js addReminder / dropReminder write exactly like ReminderRepository.create and delete in ReminderData.kt (with history, and noteActivity for family). If NoteApp changes that code, change it here too. NoteApp looks for new reminders about once an hour while it is closed, so this PC also tells the reminders made here.
+src/budget.js unspend({ id }) takes back one certain expense; since() reads expenses for "how much did I spend on ...".
+ui/chat.js also draws the small chat and its button (#bub, #bubw), outside #app.
+src/vault.js: vault.bin (encrypted by Windows). It keeps WHERE a password is, never the password. bad() refuses secrets; extend it, never loosen it. The page gets no data while it is locked. Locks on leaving, after 5 minutes, when the PC locks or sleeps, and when the window is hidden.
+Windows Hello: PowerShell asks Windows (UserConsentVerifier through IUserConsentVerifierInterop, attached to our window). A PC without it uses a Vault PIN (6 to 12 digits); a PIN can be chosen on the locked page only while the Vault is empty.
+Hide from screen sharing = setContentProtection while the Vault is open. Backup = AES-256-GCM with a key from its own password (scrypt), file .mavault.
+Renewals: name and date only, in Calendar (kind "ren") and Home; left out when a Budget app bill or an Inventory renewal of that month has the same name.
+src/likes.js: interests.json, interests-news.json. News: MyAnimeList, YGOrganization, and Google News by keywords (Bing News if it does not answer). Anime: AniList (30 requests a minute). Manga: MangaUpdates (newest chapter, no date for the next).
+Cards: tcgcsv.com, a daily copy of TCGplayer prices in US dollars; its rules: own User-Agent, at most once a day for the same data. Kayou and others are typed by hand.
+Tests only: MA_HELLO (yes, no, none), MA_VAULT_IDLE, MA_CLIP. MA_NEWS_URL also stands in for the sources of likes.js.

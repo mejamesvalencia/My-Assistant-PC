@@ -19,7 +19,7 @@ function ansStuff(a) {
 }
 function homeStuff(k, x) {
   if (k === 'coin') return `<div class="hm"><span class="tag re">Delisting</span><span><b>${esc(x.t)}</b><div class="mut">${esc(x.w)}</div></span>${bt('vgo', 'Open Invest')}</div>`;
-  return `<div class="hm"><span class="tag ${x.tone}">${esc(x.tag)}</span><span><b>${esc(x.t)}</b><div class="mut">${esc(x.w)}</div></span>${x.k === 'todo' ? bt('sfhome', 'Done', { v: 'todo|' + x.id }) : x.k === 'use' && x.open ? bt('sfhome', 'Finished', { v: 'finish|' + x.id }) : x.k === 'swap' ? bt('sfhome', 'Done', { v: 'swapDone|' + x.id }) : bt('mgo', 'Open', { v: 'stuff' })}</div>`;
+  return `<div class="hm"><span class="tag ${x.tone}">${esc(x.tag)}</span><span><b>${esc(x.t)}</b><div class="mut">${esc(x.w)}</div></span>${x.k === 'todo' ? bt('sfhome', 'Done', { v: 'todo|' + x.id }) : x.k === 'use' && x.open ? bt('sfhome', 'Finished', { v: 'finish|' + x.id }) : x.k === 'swap' ? bt('sfhome', 'Done', { v: 'swapDone|' + x.id }) : bt('mgo', 'Open', { v: x.k === 'vault' ? 'vault' : 'stuff' })}</div>`;
 }
 const noteS = () => (SF.d && SF.d.undo ? `<div class="said" role="status"><span class="grow">${esc(SF.d.undo.t)}</span>${SF.d.undo.go ? bt('sfundo', 'Undo') : ''}${bt('sfnote', 'Close')}</div>` : '');
 function pantryM(d) {

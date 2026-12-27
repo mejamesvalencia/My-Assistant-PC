@@ -45,4 +45,4 @@ async function make(now, cur, shrink) {
   const n = g.nation || [], top = n.find((x) => x.i) || n[0] || null, an = (g.anime || []).slice(0, 2), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1), [p1, p2] = await Promise.all([photo(top && top.i, shrink), photo(an[0] && an[0].i, shrink)]);
   return { day: B.iso(now), made: +now, ...B.issue(B.iso(now)), weather: g.weather, top: top && { ...top, img: p1 }, nation: n.filter((x) => x !== top).slice(0, 3), world: (g.world || []).slice(0, 3), anime: an.map((x, i) => ({ ...x, img: i ? '' : p2 })), cards: (g.cards || []).slice(0, 1), crypto: (g.crypto || []).slice(0, 2), markets: [...(g.coins || []), ...(g.rates || []).filter((x) => !x.bad)], quote: B.quote(now), word: B.word(now), puzzle: B.puzzle(now), before: B.puzzle(y).answer, fails };
 }
-module.exports = { make, rates, NAMES, rss, sky, back, words, skyOn };
+module.exports = { at, make, rates, NAMES, rss, sky, back, words, skyOn };

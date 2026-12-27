@@ -244,7 +244,7 @@ function drawSettings() {
   app.scrollTop = y; if (fk) { const e = app.querySelector(`[data-s="${fk}"],[data-fo="${fk}"],[data-id="${fk}"],[data-k="${fk}"]`); if (e) { e.focus(); if (e.dataset.fo) e.setSelectionRange(pos, pos); } }
 }
 async function change(p) { const r = await p; if (r.error) { sErr = r.error; app.scrollTop = 0; drawSettings(); return; } sErr = ''; SD = {}; S = { ...S }; useS(r); drawSettings(); }
-function go(p) { if (P === p) return; P = p; sErr = ''; CE = ''; SD = {}; app.scrollTop = 0; draw(); loadS(); pageOpened(p); meOpened(p); }
+function go(p) { if (P === p) return; if (P === 'vault') vaultLeft(); P = p; sErr = ''; CE = ''; SD = {}; app.scrollTop = 0; draw(); loadS(); pageOpened(p); meOpened(p); drawBub(); }
 $('nav').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) go(b.dataset.p); });
 app.addEventListener('click', (e) => { const b = e.target.closest('[data-s]'); if (b) change(ma.setting({ key: b.dataset.s, value: !S[b.dataset.s] })); });
 app.addEventListener('change', (e) => { const k = e.target.dataset.fo; if (k && k in SD && !S.same) change(ma.folder({ key: k, act: 'type', value: SD[k] })); });
@@ -304,4 +304,4 @@ app.addEventListener('input', (e) => { if (e.target.dataset.fo) { SD[e.target.da
 ['dragover', 'drop'].forEach((t) => window.addEventListener(t, (e) => { e.preventDefault(); const d = $('.drop'); if (d) d.classList.toggle('over', t === 'dragover'); }));
 window.addEventListener('dragleave', () => { const d = $('.drop'); if (d) d.classList.remove('over'); });
 window.addEventListener('drop', async (e) => { const f = e.dataTransfer.files[0]; if (!f) return; if (ME.mode !== 'work') { if (P === 'money' && MN.tab === 'check' && !ME.locked) stmtDrop(f); return; } if (P === 'tools') { const z = e.target.closest && e.target.closest('[data-drop]'); toolsDrop([...e.dataTransfer.files].slice(0, 2), z ? z.dataset.drop : ''); return; } go('jobs'); busy = 'Reading…'; draw(); const file = ma.pathOf(f); start(await ma.open(file ? { file } : { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })); });
-(async () => { await meStart(); const l = await ma.pending(); if (Array.isArray(l)) pending = l; await loadS(); draw(); V = await ma.update({}); drawUp(); await ma.jobDropChecks(); await pollJobs(); G = await ma.dgaStatus(); draw(); connected(); loadG(); pollJobs(); })();
+(async () => { await meStart(); loadChat(); const l = await ma.pending(); if (Array.isArray(l)) pending = l; await loadS(); draw(); V = await ma.update({}); drawUp(); await ma.jobDropChecks(); await pollJobs(); G = await ma.dgaStatus(); draw(); connected(); loadG(); pollJobs(); })();

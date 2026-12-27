@@ -62,4 +62,5 @@ let soonAt = 0; async function tick(now, at, clock) {
 }
 const steps = H.steps;
 async function read(text) { if (env.mode() === 'off') return null; const v = await K.load().catch(() => null); if (!v || v.status !== 'ok') return /^(where|nasaan|nasan|asan|(i\s+)?(just\s+)?(opened|finished)|binuksan|naubos|ubos)\b/i.test(text.trim()) ? { kind: 'none', t: 'The Inventory App is not connected yet.', s: 'Sign in with Google on Connections first.' } : null; const r = H.read(text, v.items, state(), K.isLow); if (r && r.kind === 'where') r.l = await Promise.all(r.l.map(card)); return r; }
-module.exports = { init: (e) => { env = e; st = undo = lists = null; kid = { l: [], err: '', at: 0 }; soonAt = 0; }, view, find, act, back, pack, needs, tick, read, note: () => undo && undo.t, forget: () => { K.forget(); lists = null; undo = null; kid = { l: [], err: '', at: 0 }; } };
+const renewals = () => { const v = K.peek(); return v && env.mode() !== 'off' ? H.renewals(v.items, state(), today()) : []; };
+module.exports = { renewals, init: (e) => { env = e; st = undo = lists = null; kid = { l: [], err: '', at: 0 }; soonAt = 0; }, view, find, act, back, pack, needs, tick, read, note: () => undo && undo.t, forget: () => { K.forget(); lists = null; undo = null; kid = { l: [], err: '', at: 0 }; } };

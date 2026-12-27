@@ -63,8 +63,10 @@ async function spend({ amount, note, cat, ago, sure }) {
   const { d, u, H } = await ready('add'), n = amountOf(amount), c = d.cats.find((x) => x.id === cat) || { id: '', name: '' }, at = new Date(Date.now() - (ago === 1 ? DAY : 0)), text = String(note || '').trim().slice(0, 200);
   if (!sure && d.tx.some((t) => Math.abs(t.amount - n) < 0.005 && t.cat === c.id && day0(new Date(t.at)).getTime() === day0(at).getTime())) return { again: true, text: `₱${money(n)} in ${c.name || 'Unallocated'} was already added that day. Add it again?` };
   const id = X.newId(); await X.commit([X.add(`${H}/transactions/${id}`, { amount: X.dbl(n), categoryId: c.id, categoryName: c.name, subcategoryName: '', forNames: [], note: text, budgetId: '', budgetName: '', createdByUid: u.uid, createdByEmail: u.email, createdAt: at })]);
-  last = null; spent = id; return { ok: true, id, text: `₱${money(n)}${text ? ', ' + text + ',' : ''} added to the Budget app under ${c.name || 'Unallocated'}.` };
+  last = null; spent = id; made.add(id); return { ok: true, id, text: `₱${money(n)}${text ? ', ' + text + ',' : ''} added to the Budget app under ${c.name || 'Unallocated'}.` };
 }
-let spent = '';
-async function unspend() { if (!spent) throw new Error('There is nothing to undo.'); const { H } = await ready('add'); await X.commit([X.del(`${H}/transactions/${spent}`)]); spent = ''; last = null; return { ok: true, text: 'The expense was removed.' }; }
-module.exports = { peek: () => (last && last.status === 'ok' ? last : null), load, view, unpaid, pay, unpay, spend, unspend, forget, period, days, money, key };
+let spent = ''; const made = new Set(); // only what was added here since the app was opened
+async function unspend(o) { const id = (o && o.id) || spent; if (!id || !made.has(id)) throw new Error('There is nothing to undo.'); const { H } = await ready('add'); await X.commit([X.del(`${H}/transactions/${id}`)]); made.delete(id); if (spent === id) spent = ''; last = null; return { ok: true, text: 'The expense was removed.' }; }
+// Expenses from a day on, for questions such as "how much did I spend on food last month".
+async function since(from) { const d = await load(); if (d.status !== 'ok') return null; const r = await X.query('households/' + d.hid, 'transactions', [['createdAt', 'GREATER_THAN_OR_EQUAL', from]]); return r.docs.filter((t) => !t.budgetId && t.createdAt instanceof Date).map((t) => ({ amount: Number(t.amount) || 0, note: t.note || '', cat: t.categoryId || '', catName: t.categoryName || '', sub: t.subcategoryName || '', at: t.createdAt.getTime() })); }
+module.exports = { since, peek: () => (last && last.status === 'ok' ? last : null), load, view, unpaid, pay, unpay, spend, unspend, forget, period, days, money, key };

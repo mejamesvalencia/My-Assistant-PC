@@ -1,8 +1,8 @@
 {
   "name": "my-assistant-pc",
   "productName": "My Assistant",
-  "version": "0.13.1",
-  "description": "My Assistant for PC: Work (Home, Jobs, Projects, Timeline, Insights, Tools, Records) and Personal (Home, The Valencia Daily, Mails, Money, Inventory), Calendar, Connections, My PCs, Settings",
+  "version": "0.14.0",
+  "description": "My Assistant for PC: Work (Home, Jobs, Projects, Timeline, Insights, Tools, Records) and Personal (Home, The Valencia Daily, Mails, Money, Inventory, Interests), Calendar, Chat, Vault, Connections, My PCs, Settings",
   "author": "James Valencia",
   "main": "main.js",
   "scripts": { "start": "electron .", "dist": "electron-builder --win nsis --x64 --publish never" },
