@@ -1,4 +1,4 @@
-My Assistant for PC 0.13.0 - full source (27 Dec 2026)
+My Assistant for PC 0.13.1 - full source (27 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -83,3 +83,5 @@ Delisting: Binance /sapi/v1/spot/delist-schedule (needs the key; it lists pairs,
 Statement check: src/stmt.js (parse and match), src/check.js (page, writing). The PDF and its password are never saved. statements.json = last 4 digits > card, disputed lines, answers as a code.
 Add expense = a cardPurchases document plus its cb- line, like CardRepository.addPurchase and CardBuy.linkedData in the Budget app (rule "pay" = no cb- line). Without a card = a plain transaction. If the Budget app changes that code, change add() too.
 Tests only: MA_COIN_URL (one stand-in server for exchanges and prices).
+
+0.13.1: issue number of The Valencia Daily (B.issue in src/daybook.js). 27 Dec 2026 = Vol. 1, No. 001, one more each day; after No. 999 comes the next volume, No. 001. It counts days, not papers made. THE PHONE APP should count the same.

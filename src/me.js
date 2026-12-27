@@ -61,7 +61,7 @@ async function celebrate(me, ev, now) {
   return { greet, sub: greet ? yrs + 'Do not forget to greet them today.' : '', cel: l.map((x) => ({ n: x.n, ...x.pic })).filter((x) => x.src).slice(0, 5), small };
 }
 // ---- The paper. One edition a day is kept (edition.json); bills, dates and the budget are added when it is shown.
-const edition = () => { if (!ed) ed = env.load('edition.json', null); return ed && ed.day === B.iso(new Date()) ? ed : null; };
+const edition = () => { if (!ed) { ed = env.load('edition.json', null); if (ed && ed.day) Object.assign(ed, B.issue(ed.day)); } return ed && ed.day === B.iso(new Date()) ? ed : null; };
 const shrink = (b) => { const i = nativeImage.createFromBuffer(b), z = i.getSize(); if (!z.width) return ''; return 'data:image/jpeg;base64,' + (z.width > 900 ? i.resize({ width: 900, quality: 'good' }) : i).toJPEG(80).toString('base64'); };
 function makePaper() { if (making) return making; making = Pap.make(new Date(), get().cur, shrink).then((e) => { ed = e; paperErr = ''; env.save('edition.json', e); return e; }).catch((e) => { paperErr = e.message; throw e; }).finally(() => { making = null; }); return making; }
 async function paper() {
