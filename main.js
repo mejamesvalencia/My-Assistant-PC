@@ -1,8 +1,9 @@
-// My Assistant for PC 0.11.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Money. Both > Connections, My PCs, Settings.
+// My Assistant for PC 0.12.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Mails, Money. Both > Calendar, Connections, My PCs, Settings.
 // Work reads emails, quotes and folders, and never changes, moves or deletes those files. The Personal side is in src/me.js.
-const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut, protocol } = require('electron');
 const fs = require('fs'), path = require('path');
 const { readMail } = require('./src/mail'), { readQuote, nameInfo } = require('./src/quote'), { decide } = require('./src/queue'), F = require('./src/folders'), D = require('./src/dga'), Jobs = require('./src/jobs'), U = require('./src/update'), S = require('./src/settings'), Note = require('./src/notify'), K = require('./src/calc'), H = require('./src/home'), T = require('./src/timeline'), I = require('./src/insights'), Pack = require('./src/pack'), { compare } = require('./src/compare'), { check: checkNote } = require('./src/note'), GS = require('./src/gsheet'), Rec = require('./src/book'), { honest } = require('./src/records'), Me = require('./src/me');
+protocol.registerSchemesAsPrivileged([{ scheme: 'mailview', privileges: { standard: true, secure: true } }]); // one opened email, see src/postbox.js
 let win, quitting = false; const files = new Map(); let seq = 0;
 const store = (n) => path.join(app.getPath('userData'), n);
 const load = (n, d) => { try { return JSON.parse(fs.readFileSync(store(n), 'utf8')); } catch (_e) { return d; } };
@@ -102,11 +103,12 @@ on('brief', async ({ per, fresh }) => { const c = await insight(fresh), b = I.br
 on('briefSet', ({ part, value, name, notes }) => { const o = kept(); if (part) { if (!I.PARTS[part]) throw new Error('Unknown part.'); o.parts[part] = !!value; } else { const t = String(notes || '').slice(0, 4000); delete o.brief[name]; if (t.trim()) o.brief[String(name).slice(0, 40)] = t; Object.keys(o.brief).slice(0, -60).forEach((k) => delete o.brief[k]); } save('insights.json', o); return { ok: true }; });
 // Shop drawing deadlines for "Coming up": only projects whose delivery date was typed here, worked out exactly like their Job Pack.
 const dueMade = new Map();
-on('briefDue', async ({ fresh }) => {
+async function dueRows(fresh) {
   const c = await insight(), l = load('deadlines.json', {}), today = K.iso(new Date()), out = [], seen = new Set(); if (fresh) dueMade.clear();
   for (const r of c.tl.rows) { const x = r.rounds[r.rounds.length - 1], t = l[r.root]; if (!t || !t.delivery || t.delivery < today || seen.has(r.root) || x.sent || x.hold || !x.open || seen.size >= 12) continue; seen.add(r.root); const k = r.root + JSON.stringify([t, S.get().calc]); try { if (!dueMade.has(k)) dueMade.set(k, (await packOf(r.id)).deadline); } catch (e) { console.error('deadline', e.message); continue; } const d = dueMade.get(k); if (d.ok) out.push({ id: r.id, n: null, no: r.jn || r.aq || 'No number', ad: r.address, t: `Shop drawings to submit by ${d.send}, for delivery on ${d.delivery}${d.late ? '. That date has passed' : ''}`, day: d.sendIso }); }
-  return { rows: out.sort((a, b) => a.day.localeCompare(b.day)) };
-});
+  return out.sort((a, b) => a.day.localeCompare(b.day));
+}
+on('briefDue', async ({ fresh }) => ({ rows: await dueRows(fresh) }));
 // The small Ask window: off at first, opens with Ctrl + Alt + A, and stays on top.
 let small = null, keyOk = true; const KEYS_ = 'Control+Alt+A';
 function askWin() {
@@ -182,9 +184,9 @@ app.whenReady().then(() => {
   Jobs.init(path.join(app.getPath('appData'), 'MyAssistant-DGA'), store('jobs.json'), store('history.json'));
   S.init(store('settings.json'), path.join(app.getPath('appData'), 'dga-drafting-app', 'prefs.json')); nativeTheme.themeSource = S.get().look;
   if (S.once('v050')) { startup(); Jobs.mark(Object.fromEntries(Jobs.list().items.map((x) => [x.id, { told: true, toldWait: true }]))); } // old jobs are not announced again
-  Me.init({ on, load, save, store, win: () => win, show: showWin, pop: (t, b) => Note.pop(t, b, S.get().snd), busy: () => writing > 0 || Jobs.list().items.some((x) => !x.check && x.status === 'working') });
+  Me.init({ on, load, save, store, both, dueRows, breaks: () => S.get().calc.breaks, win: () => win, show: showWin, pop: (t, b) => Note.pop(t, b, S.get().snd), busy: () => writing > 0 || Jobs.list().items.some((x) => !x.check && x.status === 'working') });
   win = new BrowserWindow({ width: 1280, height: 900, minWidth: 980, minHeight: 640, backgroundColor: nativeTheme.shouldUseDarkColors ? '#0a0a0c' : '#f5f5f7', title: 'My Assistant', autoHideMenuBar: true, webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(({ url }) => { if (Me.reading() && /^(https?|mailto):/i.test(url)) shell.openExternal(url).catch(() => {}); return { action: 'deny' }; }); win.webContents.on('will-navigate', (e) => e.preventDefault()); // a link clicked in an opened email goes to the browser
   U.init(app, (s) => { if (win && !win.isDestroyed()) win.webContents.send('update', s); }, () => S.get().auto);
   Note.init(showWin, () => { quitting = true; app.quit(); }); Note.setTray(S.get().tray);
   win.on('close', (e) => { if (quitting || !S.get().tray) return; e.preventDefault(); win.hide(); if (S.once('tray')) Note.pop('My Assistant is still running', 'It stays beside the clock. Right-click its icon to quit.', false); });

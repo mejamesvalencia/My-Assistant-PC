@@ -1,4 +1,4 @@
-My Assistant for PC 0.11.0 - full source (26 Dec 2026)
+My Assistant for PC 0.12.0 - full source (27 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -49,3 +49,13 @@ My PCs: src/pcs.js (rules) and src/power.js (the only four commands). Never add 
 FOR THE PHONE APP, keep the same: users/{uid}/pcs/{pc} = name, on, allow, warn, seenAt, startedAt, version (on = "on" is true and seenAt is under 7 minutes old). users/{uid}/pcRequests/{id} = pc, act (sleep, shutdown, restart, lock), status "sent", note "", from ("your phone"), runAt (time or null), updatedAt.
 The PC then sets status: received, warning, ending, done, blocked (note = why), dropped (note = why). To cancel, set status "cancelled" while it is sent, received or warning. A request is dropped when it is over 2 minutes old by the server's clock. Both paths need security rules: only the person's own uid.
 Tests only: MA_FIRE, MA_G_AUTH, MA_G_TOKEN, MA_G_IDP, MA_G_SEC, MA_NEWS_URL, MA_PC_FAKE (writes the action to a file, runs nothing).
+
+0.12.0: Mails (Personal) and Calendar (both modes).
+Google permission: src/gauth.js allow() is a second permission, separate from the Budget app sign-in, and can be another Google account (gapi.bin, encrypted). Scopes: gmail.readonly, calendar.calendarlist.readonly, calendar.events. Never revoke it at Google: that would also end Gmail in the phone app (same project).
+src/gapi.js is the only file that talks to Gmail and Google Calendar. It can only read, plus addEvent(). Google has no "add only" permission, so this file keeps the calendar add only (James, 27 Dec). Never add a change, delete or send there.
+src/gmail.js reads 14 days (mailbox.bin, encrypted). src/mailrules.js = which tab, folder and reason; no AI. src/postbox.js = done, snooze, ignored, tabs (mails.json), notifications. Nothing is ever changed in Gmail.
+An opened email is served on mailview:// with its own strict policy and in a sandboxed frame: no scripts, no forms, pictures from the internet only after Show images. ui/mails.js redraws its parts one by one, so the open email does not reload.
+src/calend.js = rules (typed events in English and Tagalog, overlaps, DGA dates, Plan my day). src/planner.js = reads everything together (calendar.json = choices). ui/cal.js = the page; positions are set from code because the page blocks inline styles.
+DGA app 0.3.10: projects.due_date (due_time) is one date for both Due and Follow Up; the OZ Steel twin has a copy, so it is shown once. dashboard_events: title, event_date, event_time, end_date, end_time, kind "reminder", owner_id (null = whole team), recurrence_label; repeats are saved as one row a day.
+With a PIN, Calendar on Work hides Google events, bills and birthdays until the PIN is typed. bt() makes type="button", so a button inside a form never submits it.
+Tests only: MA_G_API (one stand-in server for Gmail and Calendar).

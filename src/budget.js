@@ -67,4 +67,4 @@ async function spend({ amount, note, cat, ago, sure }) {
 }
 let spent = '';
 async function unspend() { if (!spent) throw new Error('There is nothing to undo.'); const { H } = await ready('add'); await X.commit([X.del(`${H}/transactions/${spent}`)]); spent = ''; last = null; return { ok: true, text: 'The expense was removed.' }; }
-module.exports = { load, view, unpaid, pay, unpay, spend, unspend, forget, period, days, money, key };
+module.exports = { peek: () => (last && last.status === 'ok' ? last : null), load, view, unpaid, pay, unpay, spend, unspend, forget, period, days, money, key };

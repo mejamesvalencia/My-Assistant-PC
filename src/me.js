@@ -1,6 +1,6 @@
 // The Personal side: its choices (personal.json), the PIN, the mode switch, the daily paper and the bill summary.
 const path = require('path'), crypto = require('crypto'), fs = require('fs');
-const A = require('./gauth'), Bud = require('./budget'), Pap = require('./paper'), R = require('./personal'), Pc = require('./pcs'), B = require('./daybook');
+const A = require('./gauth'), Bud = require('./budget'), Pap = require('./paper'), R = require('./personal'), Pc = require('./pcs'), B = require('./daybook'), Post = require('./postbox'), Cal = require('./planner');
 const { BrowserWindow, dialog, shell, safeStorage, nativeImage, powerMonitor, app } = require('electron');
 const SEC = { bday: 'Birthdays', wea: 'Weather alert', nat: 'The Nation', wor: 'The World', ani: 'Anime World News', mar: 'Markets', cry: 'Crypto News', bud: 'Budget Snapshot', cou: 'Countdowns', quo: 'Quote', puz: 'Puzzle', wod: 'Word of the Day', hol: 'PH Holidays' };
 const FLAG = { auto: false, mute: true, hide: false, daily: true, print: false, sum: true }, TIME = { from: '07:00', to: '16:00', dailyAt: '06:00', sumAt: '08:00' };
@@ -14,7 +14,7 @@ function put(v) { cur = { ...get(), ...v }; env.save('personal.json', cur); retu
 const locked = () => !!get().pin && !open, clock = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 const working = (d = new Date()) => { const s = get(), t = clock(d); return s.days.includes(d.getDay()) && t >= s.from && t < s.to; };
 const quiet = () => get().auto && get().mute && working();
-const view = () => { const s = get(), base = { mode: s.mode, locked: locked(), hasPin: !!s.pin, wait: Math.max(0, Math.ceil((wait - Date.now()) / 1000)), google: A.info() }; if (base.locked) return base; const { pin, did, ...rest } = s; return { ...base, ...rest, secs: SEC, names: Pap.NAMES, first: ((A.user() || {}).name || '').split(' ')[0] || '' }; };
+const view = () => { const s = get(), base = { mode: s.mode, locked: locked(), hasPin: !!s.pin, wait: Math.max(0, Math.ceil((wait - Date.now()) / 1000)), google: A.info(), api: A.api() }; if (base.locked) return base; const { pin, did, ...rest } = s; return { ...base, ...rest, secs: SEC, names: Pap.NAMES, first: ((A.user() || {}).name || '').split(' ')[0] || '' }; };
 const send = (n, v) => { const w = env.win(); if (w && !w.isDestroyed()) w.webContents.send(n, v); };
 const changed = () => send('me', view());
 function setMode(m) { if (m !== 'personal' && m !== 'work') throw new Error('Unknown mode.'); if (m === 'work') open = false; put({ mode: m }); }
@@ -42,7 +42,7 @@ const edition = () => { if (!ed) ed = env.load('edition.json', null); return ed 
 const shrink = (b) => { const i = nativeImage.createFromBuffer(b), z = i.getSize(); if (!z.width) return ''; return 'data:image/jpeg;base64,' + (z.width > 900 ? i.resize({ width: 900, quality: 'good' }) : i).toJPEG(80).toString('base64'); };
 function makePaper() { if (making) return making; making = Pap.make(new Date(), get().cur, shrink).then((e) => { ed = e; paperErr = ''; env.save('edition.json', e); return e; }).catch((e) => { paperErr = e.message; throw e; }).finally(() => { making = null; }); return making; }
 async function paper() {
-  const e = edition(), s = get(), now = new Date(), d = await soft(), ok = d.status === 'ok', ag = R.agenda(s, d, now), show = Object.fromEntries(Object.keys(SEC).map((k) => [k, !s.off.includes(k)])), l = ok ? Bud.unpaid(d).filter((b) => b.late || (b.days !== null && b.days <= 7)).length : 0;
+  const e = edition(), s = get(), now = new Date(), [d, ev] = await Promise.all([soft(), Cal.soon(1)]), ok = d.status === 'ok', ag = R.agenda(s, d, now, ev), show = Object.fromEntries(Object.keys(SEC).map((k) => [k, !s.off.includes(k)])), l = ok ? Bud.unpaid(d).filter((b) => b.late || (b.days !== null && b.days <= 7)).length : 0;
   return { e, err: paperErr, making: !!making, show, agenda: ag, busy: ag.length >= s.busyAt, bdays: R.dates(s, null, now).filter((x) => x.kind === 'bday' && x.n === 0).map((x) => x.name), counts: R.counts(s, now), budget: ok && d.total > 0 ? { spent: d.spent, total: d.total, due: l, month: new Date(d.period.start).toLocaleDateString('en-AU', { month: 'long' }) } : null, hols: B.nextHolidays(now, 3).map((h) => ({ d: new Date(h.day + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }), t: h.t })), hide: false };
 }
 // The printed page is its own hidden window, made to fit one A4 page.
@@ -60,6 +60,7 @@ async function tick() {
   autoMode(); const s = get(), now = new Date(), t = clock(now), today = B.iso(now);
   if (s.daily && t >= s.dailyAt && !edition() && !making && Date.now() - paperTry > 15 * 60000) { paperTry = Date.now(); try { await makePaper(); send('paper'); } catch (e) { console.error('paper', e.message); } }
   if (s.daily && s.print && s.printer && edition() && t >= s.dailyAt && s.did.print !== today) { put({ did: { ...get().did, print: today } }); try { await print(s.hide, s.printer); } catch (e) { env.pop('The Valencia Daily was not printed', e.message); } }
+  Post.tick().catch((e) => console.error('mails', e.message)); Cal.tick().catch((e) => console.error('calendar', e.message));
   if (s.sum && A.user() && s.budget !== 'off' && t >= s.sumAt && s.did.sum !== today && !quiet() && Date.now() - sumTry > 10 * 60000) { sumTry = Date.now(); const d = await soft(true); if (d.status === 'ok') { put({ did: { ...get().did, sum: today } }); const x = R.summary(d); if (x) env.pop(x.title, get().pin || s.hide ? 'Open My Assistant to see them.' : x.body); } }
 }
 function warn(v) {
@@ -69,15 +70,27 @@ function warn(v) {
 }
 function init(e) {
   env = e; const box = (n) => ({ get: () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(env.store(n)))); } catch (_e) { return null; } }, set: (v) => { if (!v) { fs.rmSync(env.store(n), { force: true }); return; } if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot encrypt the sign-in on this PC, so it was not saved.'); fs.writeFileSync(env.store(n), safeStorage.encryptString(JSON.stringify(v))); } });
-  A.init(box('gsetup.bin'), box('gme.bin')); const { on } = env, mine = (n, fn) => on(n, async (a) => { if (locked()) throw new Error('Personal is locked.'); return fn(a); });
+  A.init(box('gsetup.bin'), box('gme.bin'), box('gapi.bin')); const { on } = env, mine = (n, fn) => on(n, async (a) => { if (locked()) throw new Error('Personal is locked.'); return fn(a); });
+  // Notifications of Mails and Calendar say less when a PIN is set or amounts start hidden, because others may see the screen.
+  const pop = (a, b, plain) => (get().pin || get().hide ? env.pop('My Assistant', plain) : env.pop(a, b)), shared = { load: env.load, save: env.save, pop, quiet };
+  const inBudget = (m) => { const d = Bud.peek(); if (!d) return ''; const mo = B.iso(new Date(m.at)).slice(0, 7), l = R.findBills(m.from.name, d.bills.filter((b) => b.monthId >= mo)).sort((a, b) => a.monthId.localeCompare(b.monthId)), x = l[0]; return x ? (x.paid ? 'Bill, already paid in your Budget app' : 'Bill, already in your Budget app') : ''; };
+  Post.init({ ...shared, box: box('mailbox.bin'), bills: () => inBudget, day: () => B.iso(new Date()), daily: () => clock(new Date()) >= get().sumAt, changed: () => send('mails') });
+  Cal.init({ ...shared, locked, both: env.both, dueRows: env.dueRows, breaks: env.breaks, budget, canAdd: () => get().budget === 'add', me: get });
+  const apiOut = () => { A.disallow(); Post.forget(); Cal.forget(); };
+  mine('apiIn', async () => { await A.allow((u) => shell.openExternal(u)); Post.forget(); Cal.forget(); env.show(); Post.check().catch(() => {}).finally(() => send('mails')); return view(); }); mine('apiOut', () => { apiOut(); return view(); });
+  mine('mails', () => Post.view()); mine('mailCheck', async () => { await Post.check(); return Post.view(); }); mine('mailAct', (a) => Post.act(a)); mine('mailUndo', () => Post.back()); mine('mailSet', (a) => Post.set(a)); mine('mailTab', (a) => Post.tab(a)); mine('mailTabDel', (a) => Post.drop(a)); mine('mailRead', (a) => Post.read(a)); mine('mailFile', (a) => Post.attach(a)); mine('mailWeb', (a) => Post.web(a));
+  on('cal', (a) => Cal.view(a)); on('calDue', (a) => Cal.due(a)); on('calSet', (a) => Cal.set(a)); mine('calRead', (a) => Cal.read(a)); mine('calAdd', (a) => Cal.add(a)); mine('calOpen', (a) => Cal.open(a)); mine('calPrep', (a) => Cal.prep(a)); mine('calPlan', (a) => Cal.plan(a)); mine('calPlanBack', () => Cal.planBack()); mine('calPlanOk', () => Cal.planOk());
   on('me', () => view()); on('meMode', ({ mode }) => { setMode(mode); return view(); }); on('meUnlock', ({ pin }) => { pinTry(pin); return view(); });
-  on('meForgot', async () => { await Pc.off(); A.signOut(); Bud.forget(); put({ pin: null }); open = false; return view(); }); // forgetting the PIN also ends the Google sign-in, so nobody gets in this way
+  on('meForgot', async () => { await Pc.off(); A.signOut(); Bud.forget(); apiOut(); put({ pin: null }); open = false; return view(); }); // forgetting the PIN also ends the Google sign-in, so nobody gets in this way
   mine('mePin', ({ pin }) => { if (pin === null) { put({ pin: null }); return view(); } if (!/^\d{4,8}$/.test(String(pin || ''))) throw new Error('Use 4 to 8 digits.'); const salt = crypto.randomBytes(16).toString('hex'); put({ pin: { salt, hash: hash(String(pin), salt) } }); open = true; return view(); });
   mine('meSet', (a) => { change(a); return view(); });
   on('gFile', async () => { const r = await dialog.showOpenDialog(env.win(), { title: 'Choose the file', filters: [{ name: 'JSON file', extensions: ['json'] }], properties: ['openFile'] }); if (r.canceled) return view(); if (fs.statSync(r.filePaths[0]).size > 200000) throw new Error('This is not the file from Google.'); A.addFile(fs.readFileSync(r.filePaths[0], 'utf8'), app.getPath('home')); return view(); });
   mine('gIn', async () => { await A.signIn((u) => shell.openExternal(u)); Bud.forget(); env.show(); return view(); }); on('gStop', () => { A.cancel(); return view(); }); mine('gOut', async () => { await Pc.off(); A.signOut(); Bud.forget(); return view(); });
-  mine('meHome', async ({ fresh }) => { const s = get(), now = new Date(), d = await soft(fresh), e = edition(); return { budget: d.status === 'ok' ? Bud.view(d) : d, week: R.week(s, d, now), plan: R.plan(s, d, now), dates: R.dates(s, null, now).filter((x) => ['bday', 'count'].includes(x.kind) && x.n <= 7).map((x) => ({ kind: x.kind, t: x.t, n: x.n, when: x.n === 0 ? 'Today' : x.n === 1 ? 'Tomorrow' : R.nice(x.at) })), paper: e && [e.weather && e.weather.alert, e.top && e.top.t, !(e.weather && e.weather.alert) && e.weather && e.weather.line + '.'].filter(Boolean).slice(0, 2), at: Date.now() }; });
-  mine('meRead', async ({ text }) => { const d = await soft(); return R.read(text, d); });
+  mine('meHome', async ({ fresh }) => { const s = get(), now = new Date(), [d, ev] = await Promise.all([soft(fresh), Cal.soon().then((l) => l.filter((x) => x.h == null || x.d > B.iso(now) || x.e > now.getHours() + now.getMinutes() / 60))]), e = edition(), ml = Post.on() ? Post.view().list.filter((x) => ['Needs reply', 'Waiting'].includes(x.tag) || (x.vip && /question/.test(x.why))) : null; return { mails: ml, budget: d.status === 'ok' ? Bud.view(d) : d, week: R.week(s, d, now, ev), plan: R.plan(s, d, now), dates: R.dates(s, null, now, ev).filter((x) => (['bday', 'count'].includes(x.kind) && x.n <= 7) || (x.kind === 'ev' && x.n <= 1)).map((x) => ({ kind: x.kind, t: x.t, n: x.n, when: x.n === 0 ? 'Today' : x.n === 1 ? 'Tomorrow' : R.nice(x.at) })), paper: e && [e.weather && e.weather.alert, e.top && e.top.t, !(e.weather && e.weather.alert) && e.weather && e.weather.line + '.'].filter(Boolean).slice(0, 2), at: Date.now() }; });
+  mine('meRead', async ({ text }) => {
+    const d = await soft(), first = /^\s*\d{1,2}(st|nd|rd|th)? (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(text), r = first ? null : R.read(text, d); if (r && r.kind !== 'none') return r;
+    const e = await Cal.read({ text }); return e && (e.can || e.conn) ? { kind: 'event', ...e } : r || R.read(text, d); // a line with a day in it is an event
+  });
   const add = (fn) => (a) => { const b = get().budget; if (b !== 'add') throw new Error(b === 'read' ? 'The Budget app is set to Read only on Connections.' : 'The Budget app is turned off on Connections.'); return fn(a); };
   mine('billPay', add((a) => Bud.pay(a))); mine('billUndo', add((a) => Bud.unpay(a))); mine('spend', add((a) => Bud.spend(a))); mine('unspend', add(() => Bud.unspend()));
   mine('rates', async ({ fresh }) => ({ rows: await Pap.rates(get().cur, new Date(), fresh) }));
@@ -89,4 +102,4 @@ function init(e) {
   on('pcs', async ({ fresh }) => { if (fresh) await Pc.load(); return Pc.view(); }); on('pcAsk', (a) => Pc.ask(a)); on('pcUnsend', () => Pc.unsend()); on('pcSet', (a) => Pc.choose(a)); on('pcStop', async () => { await Pc.cancelHere(); return Pc.view(); }); on('pcNow', () => { Pc.now(); return Pc.view(); }); on('pcAgain', () => { Pc.again(); return Pc.view(); }); on('pcClose', () => { Pc.dismiss(); return Pc.view(); }); on('warnGet', () => warnMsg || {});
 }
 function start() { const run = () => tick().catch((e) => console.error('personal', e.message)); run(); setInterval(run, 30000); Pc.begin().catch(() => {}); setInterval(() => Pc.look(), 15000); Pc.look(); powerMonitor.on('resume', () => setTimeout(() => Pc.look(), 5000)); }
-module.exports = { init, start, hidden: () => { if (get().pin) { open = false; changed(); } }, sessionEnd: () => Pc.sessionEnd(), bye: () => Pc.bye(), toWork: () => { if (get().mode !== 'work') { setMode('work'); changed(); } } };
+module.exports = { init, start, reading: () => Post.reading(), hidden: () => { if (get().pin) { open = false; changed(); } }, sessionEnd: () => Pc.sessionEnd(), bye: () => Pc.bye(), toWork: () => { if (get().mode !== 'work') { setMode('work'); changed(); } } };

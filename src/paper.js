@@ -36,6 +36,8 @@ function sky(j) {
   return { max, min, line: `${max}°C, ` + (wet.length ? (wet[0].h <= 7 ? 'rain from the morning' : `rain after ${hour(wet[0].h)}`) : 'mostly dry'), alert: a };
 }
 const weather = async () => sky(await grab('https://api.open-meteo.com/v1/forecast?latitude=14.998&longitude=120.652&timezone=Asia%2FManila&forecast_days=1&hourly=precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min', 'json'));
+// One day up to 9 days ahead, for Prepare in the Calendar.
+const skyOn = async (day) => sky(await grab(`https://api.open-meteo.com/v1/forecast?latitude=14.998&longitude=120.652&timezone=Asia%2FManila&start_date=${day}&end_date=${day}&hourly=precipitation_probability,weather_code&daily=temperature_2m_max,temperature_2m_min`, 'json'));
 async function make(now, cur, shrink) {
   const feed = async (k) => rss(await grab(FEEDS[k][1], 'text'), FEEDS[k][0]), jobs = { weather: weather(), nation: feed('nation'), world: feed('world'), anime: feed('anime'), cards: feed('cards'), crypto: feed('crypto'), coins: coins(), rates: rates(cur, now, true) };
   const ks = Object.keys(jobs), r = await Promise.allSettled(Object.values(jobs)), g = {}, fails = []; r.forEach((x, i) => { const v = x.status === 'fulfilled' ? x.value : null; if (!v || (Array.isArray(v) && !v.some((y) => !y.bad))) fails.push(ks[i]); g[ks[i]] = v; });
@@ -43,4 +45,4 @@ async function make(now, cur, shrink) {
   const n = g.nation || [], top = n.find((x) => x.i) || n[0] || null, an = (g.anime || []).slice(0, 2), y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1), [p1, p2] = await Promise.all([photo(top && top.i, shrink), photo(an[0] && an[0].i, shrink)]);
   return { day: B.iso(now), made: +now, vol: now.getFullYear() - 2025, no: B.num(now) - B.num(new Date(now.getFullYear(), 0, 1)) + 1, weather: g.weather, top: top && { ...top, img: p1 }, nation: n.filter((x) => x !== top).slice(0, 3), world: (g.world || []).slice(0, 3), anime: an.map((x, i) => ({ ...x, img: i ? '' : p2 })), cards: (g.cards || []).slice(0, 1), crypto: (g.crypto || []).slice(0, 2), markets: [...(g.coins || []), ...(g.rates || []).filter((x) => !x.bad)], quote: B.quote(now), word: B.word(now), puzzle: B.puzzle(now), before: B.puzzle(y).answer, fails };
 }
-module.exports = { make, rates, NAMES, rss, sky, back };
+module.exports = { make, rates, NAMES, rss, sky, back, words, skyOn };

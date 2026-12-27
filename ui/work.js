@@ -9,7 +9,7 @@ function paint(h) {
   if (h === shown && app.dataset.p === P) return; const same = app.dataset.p === P, y = same ? app.scrollTop : 0, e = document.activeElement, k = same && e && app.contains(e) ? e.dataset.k : '', v = k && 'value' in e && e.tagName === 'INPUT' ? e.value : null; let pos = null; try { pos = k ? e.selectionStart : null; } catch (_e) { /* dates have no cursor */ }
   const pl = same && $('.pl') ? $('.pl').scrollTop : 0; shown = h; app.dataset.p = P; app.innerHTML = h; app.scrollTop = y; if (pl && $('.pl')) $('.pl').scrollTop = pl; const n = k && [...app.querySelectorAll('[data-k]')].find((x) => x.dataset.k === k); if (n) { if (v !== null) n.value = v; n.focus(); try { if (pos !== null) n.setSelectionRange(pos, pos); } catch (_e) { /* same */ } }
 }
-const bt = (a, t, o = {}) => `<button class="bt${o.on ? ' on' : ''}${o.c ? ' ' + o.c : ''}" ${'on' in o ? `aria-pressed="${!!o.on}"` : ''} data-a="${a}" data-v="${esc(o.v || '')}" data-k="${a}|${esc(o.v || '')}" ${o.off ? 'disabled' : ''}>${t}</button>`;
+const bt = (a, t, o = {}) => `<button type="button" class="bt${o.on ? ' on' : ''}${o.c ? ' ' + o.c : ''}" ${'on' in o ? `aria-pressed="${!!o.on}"` : ''} data-a="${a}" data-v="${esc(o.v || '')}" data-k="${a}|${esc(o.v || '')}" ${o.off ? 'disabled' : ''}>${t}</button>`;
 const nums = (x) => esc([x.jn, x.aq].filter(Boolean).join(' / ') || 'No number') + (x.part ? ' ' + esc(x.part) : '');
 const join = () => `<div class="cd"><div class="row"><span class="grow">${G.error ? esc(G.error) : 'Connect the DGA app to see your projects here.'}</span>${bt('wconn', G.saved ? 'Try again' : 'Connect DGA app')}</div></div>`;
 // ---- Home
