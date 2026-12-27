@@ -1,4 +1,4 @@
-// My Assistant for PC 0.12.1: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Mails, Money. Both > Calendar, Connections, My PCs, Settings.
+// My Assistant for PC 0.13.0: Work > Home, Jobs, Projects, Timeline, Insights, Tools, Records. Personal > Home, The Valencia Daily, Mails, Money, Inventory. Both > Calendar, Connections, My PCs, Settings.
 // Work reads emails, quotes and folders, and never changes, moves or deletes those files. The Personal side is in src/me.js.
 const { app, BrowserWindow, ipcMain, dialog, shell, safeStorage, clipboard, nativeTheme, globalShortcut, protocol } = require('electron');
 const fs = require('fs'), path = require('path');

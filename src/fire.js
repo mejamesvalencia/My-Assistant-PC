@@ -30,7 +30,10 @@ async function query(parent, col, where, limit) {
 const set = (p, o) => ({ update: { name: full(p), fields: encAll(o) } });
 const add = (p, o) => ({ ...set(p, o), currentDocument: { exists: false } });
 const update = (p, o, { drop = [], at } = {}) => ({ update: { name: full(p), fields: encAll(o) }, updateMask: { fieldPaths: [...Object.keys(o), ...drop] }, currentDocument: at ? { updateTime: at } : { exists: true } });
+// The server's own time (the Inventory App finds changes by it) and adding to a number that others may be changing too.
+const stamp = (w, ...f) => ({ ...w, updateTransforms: f.map((fieldPath) => ({ fieldPath, setToServerValue: 'REQUEST_TIME' })) });
+const more = (w, o) => ({ ...w, updateTransforms: Object.entries(o).map(([fieldPath, n]) => ({ fieldPath, increment: enc(n) })) });
 const del = (p) => ({ delete: full(p) });
 const commit = (writes) => call(`${HOST}/v1/${root()}:commit`, { writes }); // all of them or none
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', newId = () => Array.from({ length: 20 }, () => ABC[crypto.randomInt(ABC.length)]).join('');
-module.exports = { get, list, query, set, add, update, del, commit, newId, dbl, enc, dec };
+module.exports = { get, list, query, set, add, update, stamp, more, del, commit, newId, dbl, enc, dec };

@@ -12,8 +12,8 @@ async function pdfjs() {
   }
   return lib;
 }
-async function readRows(buf) {
-  const doc = await (await pdfjs()).getDocument({ data: new Uint8Array(buf), isEvalSupported: false, verbosity: 0 }).promise;
+async function readRows(buf, password) {
+  const doc = await (await pdfjs()).getDocument({ data: new Uint8Array(buf), isEvalSupported: false, verbosity: 0, ...(password ? { password } : {}) }).promise;
   const rows = [];
   try {
     for (let i = 1; i <= Math.min(doc.numPages, 80); i++) {
@@ -122,4 +122,4 @@ async function readQuote(buf, fileName) {
   if (hf.length === 1) out.items.forEach((i) => { if (!i.fit) i.fit = hf[0]; });
   return out;
 }
-module.exports = { readQuote, nameInfo };
+module.exports = { readQuote, nameInfo, readRows };

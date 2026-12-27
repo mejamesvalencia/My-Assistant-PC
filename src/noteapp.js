@@ -55,4 +55,25 @@ async function addBirthday({ name, m, d, y, kind, side }) {
   if (side === 'family') w.push(X.add(`${base}/noteActivity/${X.newId()}`, { text: 'added this', kind: 'birthday', refId: id, title: name, byUid: u.uid, byName: by, at: now }));
   await X.commit(w); if (last && last.uid === u.uid) last.birthdays.push({ id, side, name, nick: '', m, d, y, kind }); return { id, side };
 }
-module.exports = { load, peek, forget, items, times, repeats, addBirthday, ord, clock, from, NAME, same };
+// ---- Shopping lists: read from ChecklistData.kt on 27 Dec 2026. Adding one line, making one list and taking back a line just added write exactly what NoteApp writes
+// (addItems, createList, removeItems, logTo), with its history line and, for family, its activity line. Nothing else in a list is ever changed.
+const baseOf = (v, u, side) => { if (side === 'family') { if (!v.hid) throw new Error('This Google account is not in a family. Choose a Personal list.'); return 'households/' + v.hid; } if (side !== 'personal') throw new Error('Choose a list.'); return 'users/' + u.uid; };
+async function who() { const v = await load(), u = A.user(); if (v.status !== 'ok') throw new Error('NoteApp is not connected. Sign in with Google on Connections.'); return { v, u, by: await myName(u, v.hid) }; }
+async function lists() {
+  const v = await load(), u = A.user(); if (v.status !== 'ok') return []; const got = await Promise.all(['family', 'personal'].filter((x) => x === 'personal' || v.hid).map(async (side) => (await X.query(baseOf(v, u, side), 'noteChecklists', [['deleted', 'EQUAL', false]])).docs.filter((x) => x.archived !== true && x.inVault !== true && x.deleted !== true).map((x) => ({ side, id: x.id, title: String(x.title || 'Untitled list'), left: int(x.uncheckedCount, 0), at: ms(x.updatedAt) }))));
+  const shop = (x) => /shop|grocer|to ?buy|bibilhin|mamili|palengke/i.test(x.title); return got.flat().map((x) => ({ ...x, shop: shop(x) })).sort((a, b) => b.shop - a.shop || (a.side === 'family' ? 0 : 1) - (b.side === 'family' ? 0 : 1) || b.at - a.at);
+}
+const line = (name, order, u, by, now) => ({ name, checked: false, checkedByUid: null, checkedByName: null, checkedAt: null, checkedFrom: null, purchase: null, order: X.dbl(order), createdByUid: u.uid, createdByName: by, createdAt: now, updatedAt: now, deleted: false, inventoryItemId: null, inventoryReason: null, inventoryReasonBy: null, checkHistory: [], dueDate: null, assignedToUid: null, assignedToName: null, schemaVersion: 1 });
+const logs = (base, L, title, text, u, by, now, side) => [X.add(`${L}/history/${X.newId()}`, { text, byUid: u.uid, byName: by, at: now }), ...(side === 'family' ? [X.add(`${base}/noteActivity/${X.newId()}`, { text, kind: 'checklist', refId: L.split('/').pop(), title, byUid: u.uid, byName: by, at: now })] : [])];
+async function shopAdd({ side, id, name }) {
+  const { v, u, by } = await who(), base = baseOf(v, u, side), now = new Date(), nm = String(name).trim().slice(0, 120); if (id && /\//.test(id)) throw new Error('Unknown list.');
+  if (!id) { const nid = X.newId(), L = `${base}/noteChecklists/${nid}`, title = 'Shopping list', it = X.newId(); await X.commit([X.add(L, { title, scope: side, ownerUid: u.uid, ownerName: by, createdAt: now, updatedAt: now, updatedByName: by, itemCount: 1, uncheckedCount: 1, archived: false, inVault: false, deleted: false, deletedAt: null, carriedOverTo: null, copiedFromChecklistId: null, copiedFromTitle: null, source: 'note', pinned: false, sortMode: 'order', checkedMode: 'done', tab: null, favorite: false, tags: [], monthly: false, month: null, subtitle: '', schemaVersion: 1 }), X.add(`${L}/items/${it}`, line(nm, 1, u, by, now)), ...logs(base, L, title, 'created this', u, by, now, side)]); return { side, id: nid, title, item: it }; }
+  const L = `${base}/noteChecklists/${id}`, [d, l] = await Promise.all([X.get(L), X.list(L + '/items')]); if (!d || d.deleted === true || d.archived === true || d.inVault === true) { const e = new Error('That list was deleted or archived in NoteApp. Choose another one.'); e.code = 'gone'; throw e; } const title = String(d.title || 'Untitled list');
+  if (l.some((x) => x.deleted !== true && x.checked !== true && same(x.name, nm))) return { side, id, title, item: '', there: true }; const it = X.newId(), top = Math.max(0, ...l.map((x) => Number(x.order) || 0));
+  await X.commit([X.add(`${L}/items/${it}`, line(nm, top + 1, u, by, now)), X.more(X.update(L, { updatedAt: now, updatedByName: by }), { itemCount: 1, uncheckedCount: 1 }), ...logs(base, L, title, `added ${nm}`, u, by, now, side)]); return { side, id, title, item: it };
+}
+async function shopUndo({ side, id, item }) {
+  const { v, u, by } = await who(), base = baseOf(v, u, side), L = `${base}/noteChecklists/${id}`, P = `${L}/items/${item}`, now = new Date(), [d, x] = await Promise.all([X.get(L), X.get(P)]); if (!d || !x || x.deleted === true) return;
+  await X.commit([X.update(P, { deleted: true, updatedAt: now }, { at: x._update }), X.more(X.update(L, { updatedAt: now, updatedByName: by }), { itemCount: -1, uncheckedCount: x.checked === true ? 0 : -1 }), ...logs(base, L, String(d.title || 'Untitled list'), `removed ${x.name}`, u, by, now, side)]);
+}
+module.exports = { lists, shopAdd, shopUndo, load, peek, forget, items, times, repeats, addBirthday, ord, clock, from, NAME, same };

@@ -12,7 +12,6 @@ function guess(note, d) { const w = parts(note); if (!w.length) return ''; const
 function read(text, d) {
   const raw = String(text || '').trim().slice(0, 300), s = raw.toLowerCase(), no = (t, x) => ({ kind: 'none', t, s: x }); if (!s) return null;
   if (/^(remind me|ipaalala|paalala)/.test(s) || /\b(shopping|grocery|mamimili|mag-?grocery)\b/.test(s) && !/\d/.test(s)) return no('Reminders go to NoteApp, which is not connected yet.', 'That comes in a later version. Bills and expenses work now.');
-  if (/\b(opened|open|binuksan|finished|naubos|ubos)\b/.test(s) && !/\d{2}/.test(s)) return no('Items go to the Inventory App, which is not connected yet.', 'That comes in a later version. Bills and expenses work now.');
   if (!d || d.status !== 'ok') return no('The Budget app is not connected yet.', 'Sign in with Google on Connections first.');
   const paid = /^(?:i\s+|i've\s+)?(?:just\s+)?(?:paid|bayad na(?: ang)?|nabayaran(?: ko)?(?: na)?(?: ang)?|binayaran(?: ko)?(?: na)?(?: ang)?|nagbayad(?: ako)?(?: na)?(?: ng| sa)?)\b\s*(.*)$/.exec(s) || /^(.*?)\s+(?:is\s+)?(?:paid|bayad na)$/.exec(s), a = amountIn(raw);
   if (paid) {
@@ -26,7 +25,7 @@ function read(text, d) {
     const ago = /\b(yesterday|kahapon)\b/i.test(body) ? 1 : 0, note = am.rest.replace(/\b(yesterday|kahapon|today|kanina|ngayon)\b/gi, ' ').replace(/^\s*(pesos?|php)\b/i, '').replace(/\b(pesos?|php)\s*$/i, '').replace(/\s+/g, ' ').trim().replace(/^(on|for|sa|ng|para sa|at)\s+/i, '').replace(/\s+(for|worth|on|ng)$/i, '').replace(/^the\s+/i, '').trim();
     return { kind: 'spend', amount: Math.round(am.n * 100) / 100, note: note.charAt(0).toUpperCase() + note.slice(1), ago, cat: guess(note, d) };
   }
-  return no('I did not understand that.', 'Try “spent 450 on lunch”, “paid water bill” or “lunch with Kai saturday 12pm”.');
+  return no('I did not understand that.', 'Try “spent 450 on lunch”, “paid water bill” “lunch with Kai saturday 12pm”, “I opened a milk” or “where is the umbrella”.');
 }
 const hr = (h) => { const t = Math.round(h * 60), x = Math.floor(t / 60) % 24, m = t % 60; return (x % 12 || 12) + (m ? ':' + String(m).padStart(2, '0') : '') + (x < 12 ? ' AM' : ' PM'); };
 const inDays = (iso, now) => Math.round((new Date(iso + 'T00:00:00') - day0(now)) / DAY);

@@ -1,4 +1,4 @@
-My Assistant for PC 0.12.1 - full source (27 Dec 2026)
+My Assistant for PC 0.13.0 - full source (27 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -68,3 +68,18 @@ src/photos.js: copies in the "photos" folder of the user data folder (at most 16
 The page blocks inline styles, so the size of a photo in the paper is set with width and height; always the whole photo.
 FOR THE PHONE APP, keep the same: users/{uid}/datePhotos/{photo id} = type "photo", pc, ref, w, h, jpg (bytes, under 600 KB), updatedAt. users/{uid}/datePhotos/index-<pc> = type "index", pc, json: { ref: { name, kind, yearly, ids, useId, useYear } }.
 Which photo in year Y: i = place of useId in ids; if yearly, (i + Y - useYear) mod the number of ids; otherwise i. Both need a security rule: only the person's own uid. "Also show on my phone" off deletes this PC's copies.
+
+0.13.0: Inventory, and Money > Invest and Statement check (all Personal).
+Inventory App (com.azvalencia.inventory, read from its code 27 Dec 2026): only its Family side is online (households/{hid}/invItems, invPlaces, invPhotos). Its Personal side stays on the phone.
+src/stock.js reads it: everything once, then only what changed (updatedAt). It writes only quantity, updatedMs and updatedAt (move()), like the + and - buttons of the app. Days there are "days since 1970" x 24 h (dayMs).
+Warranty details are in extras: wEndMs, wSerial, wClaim, wContact, wReceipt, wCard, budgetTx (the id of the purchase in the Budget app).
+src/house.js = rules (search in English and Tagalog, pantry, renewals, LTO week from the plate, seasonal swap, sizes). src/stuff.js = the page and its notifications.
+The Inventory App has no "opened", child or season fields, so these stay on this PC (inventory.json): opened dates, use-within days, renewals typed here, swap dates, small to-dos, which shopping list.
+Children and sizes: households/{hid}/assistantKids = name, topSize, bottomSize, shoeSize, updatedAt. Needs a security rule for family members; the page shows it when it is missing. THE PHONE APP should use the same list.
+Shopping list: src/noteapp.js shopAdd / shopUndo write exactly like ChecklistData.kt (addItems, createList, removeItems, logTo). If NoteApp changes that code, change it here too.
+Claim pack: ui/claim.html, printed by sheet() in src/me.js. Photos show only when they were shared in the apps.
+Invest: src/coins.js is the only file that talks to exchanges, and only with GET. NEVER add another kind of request there. src/invest.js = page, alerts, 30-minute watch. Keys: coinkeys.bin, encrypted; the page never gets them back. A key that can trade or withdraw is refused.
+Delisting: Binance /sapi/v1/spot/delist-schedule (needs the key; it lists pairs, so a coin counts only when its USDT or USDC pair ends), KuCoin /api/v3/announcements annType=delistings, Coins.ph help center search. Prices: CoinGecko without a key; same symbol = the biggest coin, unless chosen by hand (invest.json: pick).
+Statement check: src/stmt.js (parse and match), src/check.js (page, writing). The PDF and its password are never saved. statements.json = last 4 digits > card, disputed lines, answers as a code.
+Add expense = a cardPurchases document plus its cb- line, like CardRepository.addPurchase and CardBuy.linkedData in the Budget app (rule "pay" = no cb- line). Without a card = a plain transaction. If the Budget app changes that code, change add() too.
+Tests only: MA_COIN_URL (one stand-in server for exchanges and prices).
