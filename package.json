@@ -1,7 +1,7 @@
 {
   "name": "my-assistant-pc",
   "productName": "My Assistant",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "My Assistant for PC: Work (Home, Jobs, Projects, Timeline, Insights, Tools, Records) and Personal (Home, The Valencia Daily, Mails, Money), Calendar, Connections, My PCs, Settings",
   "author": "James Valencia",
   "main": "main.js",

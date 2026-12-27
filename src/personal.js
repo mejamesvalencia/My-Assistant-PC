@@ -1,5 +1,5 @@
 // Rules of the Personal side: what a typed line means, today's list, the payday plan. No AI, nothing is written here.
-const B = require('./daybook'), DAY = 86400000;
+const B = require('./daybook'), Dt = require('./dates'), DAY = 86400000;
 const peso = (n) => '₱' + Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(Math.round(n * 100) / 100) ? 0 : 2, maximumFractionDigits: 2 });
 const day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()), nice = (d, w) => new Date(d).toLocaleDateString('en-AU', { weekday: w || 'short', day: 'numeric', month: 'short' }).replace(',', '');
 const STOP = new Set(['the', 'a', 'my', 'bill', 'bills', 'na', 'ang', 'ng', 'sa', 'ko', 'for', 'on', 'already', 'today', 'payment', 'of', 'yung', 'si', 'at', 'and', 'yesterday', 'kahapon', 'kanina', 'bayad', 'php', 'pesos', 'peso']);
@@ -33,13 +33,13 @@ const inDays = (iso, now) => Math.round((new Date(iso + 'T00:00:00') - day0(now)
 function nextBirthday(b, now) { for (const y of [now.getFullYear(), now.getFullYear() + 1]) { const n = new Date(y, b.m, 0).getDate(), x = new Date(y, b.m - 1, Math.min(b.d, n)); if (x >= day0(now)) return x; } return null; }
 // Everything with a date, for Today's Agenda and Next 7 days.
 function dates(me, d, now, ev) {
-  const out = (ev || []).map((x) => ({ kind: 'ev', at: x.start || +new Date(x.d + 'T00:00:00'), n: inDays(x.d, now), t: x.n + (x.h != null ? ', ' + hr(x.h) : '') })).filter((x) => x.n >= 0); for (const b of me.birthdays) { const x = nextBirthday(b, now); if (x) out.push({ kind: 'bday', at: +x, n: Math.round((x - day0(now)) / DAY), t: `${b.name}’s birthday`, name: b.name }); }
+  const out = (ev || []).map((x) => ({ kind: 'ev', at: x.start || +new Date(x.d + 'T00:00:00'), n: inDays(x.d, now), t: x.n + (x.h != null ? ', ' + hr(x.h) : ''), tag: x.tag || 'Event', ref: x.ref, name: x.n })).filter((x) => x.n >= 0); for (const b of me.birthdays) { const x = nextBirthday(b, now); if (x) out.push({ kind: 'bday', at: +x, n: Math.round((x - day0(now)) / DAY), t: Dt.headline(b, x.getFullYear()), name: b.name, tag: b.kind === 'other' ? 'Date' : b.kind === 'anniversary' ? 'Anniversary' : 'Birthday' }); }
   for (const c of me.counts) { const n = inDays(c.date, now); if (n >= 0) out.push({ kind: 'count', at: +new Date(c.date + 'T00:00:00'), n, t: c.name }); }
   for (const h of B.nextHolidays(now, 6)) { const n = inDays(h.day, now); out.push({ kind: 'hol', at: +new Date(h.day + 'T00:00:00'), n, t: h.t }); }
   if (d && d.status === 'ok') for (const b of d.bills) if (!b.paid && (b.late || (b.days !== null && b.days >= 0))) out.push({ kind: 'bill', at: b.due || 0, n: b.late ? -1 : b.days, late: b.late, t: b.name, b });
   const p = payday(me.paydays, now); if (p) out.push({ kind: 'pay', at: +p, n: Math.round((p - day0(now)) / DAY), t: 'Payday' }); return out.sort((a, b) => a.at - b.at);
 }
-function agenda(me, d, now, ev) { return dates(me, d, now, ev).filter((x) => x.n <= 0 && x.kind !== 'hol').map((x) => (x.kind === 'bday' ? `Greet ${x.name}` : x.kind === 'bill' ? `Pay ${x.t}${x.late ? `, ${x.b.when.toLowerCase()}` : ', due today'}` : x.t)); }
+function agenda(me, d, now, ev) { return dates(me, d, now, ev).filter((x) => x.n <= 0 && x.kind !== 'hol').map((x) => (x.kind === 'bday' && x.tag !== 'Date' ? `Greet ${x.name}` : x.kind === 'bill' ? `Pay ${x.t}${x.late ? `, ${x.b.when.toLowerCase()}` : ', due today'}` : x.t)); }
 function week(me, d, now, ev) { const m = new Map(); for (const x of dates(me, d, now, ev)) { if (x.n < 0 || x.n > 7) continue; const k = x.n; if (!m.has(k)) m.set(k, []); m.get(k).push(x.kind === 'bill' ? `${x.t} due` : x.t); } return [...m].sort((a, b) => a[0] - b[0]).map(([n, l]) => ({ d: n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : nice(+day0(now) + n * DAY + 3600000), t: l.join('. ') })); }
 function payday(l, now) { if (!l || !l.length) return null; const c = []; for (const k of [0, 1]) for (const p of l) { const n = new Date(now.getFullYear(), now.getMonth() + k + 1, 0).getDate(); c.push(new Date(now.getFullYear(), now.getMonth() + k, Math.min(p, n))); } return c.filter((x) => x >= day0(now)).sort((a, b) => a - b)[0] || null; }
 function plan(me, d, now) {

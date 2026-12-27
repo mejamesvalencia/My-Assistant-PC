@@ -1,4 +1,4 @@
-// The Budget app's database (Cloud Firestore), read and written as the signed-in person. The Firebase security rules always apply.
+// The database of the Budget app and NoteApp (Cloud Firestore), read and written as the signed-in person. The Firebase security rules always apply.
 const crypto = require('crypto'), A = require('./gauth');
 const HOST = process.env.MA_FIRE || 'https://firestore.googleapis.com';
 class Dbl { constructor(n) { this.n = Number(n); } } const dbl = (n) => new Dbl(n); // money is always saved as a decimal number, like the Budget app does
@@ -8,14 +8,14 @@ function dec(v) {
 }
 const fields = (f) => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, dec(v)]));
 function enc(v) {
-  if (v === null || v === undefined) return { nullValue: null }; if (v instanceof Dbl) return { doubleValue: v.n }; if (v instanceof Date) return { timestampValue: v.toISOString() }; if (typeof v === 'boolean') return { booleanValue: v };
+  if (v === null || v === undefined) return { nullValue: null }; if (v instanceof Dbl) return { doubleValue: v.n }; if (v instanceof Date) return { timestampValue: v.toISOString() }; if (Buffer.isBuffer(v)) return { bytesValue: v.toString('base64') }; if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }; if (Array.isArray(v)) return { arrayValue: { values: v.map(enc) } }; if (typeof v === 'object') return { mapValue: { fields: encAll(v) } }; return { stringValue: String(v) };
 }
 const encAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]));
 const doc = (d) => ({ ...fields(d.fields), id: d.name.split('/').pop(), _update: d.updateTime, _create: d.createTime });
 const root = () => `projects/${A.project()}/databases/(default)/documents`, full = (p) => `${root()}/${p}`, url = (p) => `${HOST}/v1/${root()}/${p.split('/').map(encodeURIComponent).join('/')}`;
 async function call(u, body, again) {
-  let r; const t = await A.token(again); try { r = await fetch(u, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25000) }); } catch (_e) { const e = new Error('Could not reach the Budget app’s data. Check your internet connection.'); e.code = 'net'; throw e; }
+  let r; const t = await A.token(again); try { r = await fetch(u, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(25000) }); } catch (_e) { const e = new Error('Could not reach your apps’ data. Check your internet connection.'); e.code = 'net'; throw e; }
   const j = await r.json().catch(() => null); if (r.ok) return j; if (r.status === 401 && !again) return call(u, body, true);
   const x = (Array.isArray(j) ? j[0] : j) || {}, s = (x.error && x.error.status) || '', e = new Error(''); e.code = r.status === 404 ? 'none' : s === 'PERMISSION_DENIED' || r.status === 403 ? 'denied' : s === 'FAILED_PRECONDITION' || s === 'ABORTED' || s === 'ALREADY_EXISTS' ? 'changed' : 'other';
   e.message = e.code === 'denied' ? 'The Firebase security rules did not allow this.' : e.code === 'changed' ? 'This was changed somewhere else at the same moment. Refresh, then try again.' : e.code === 'none' ? 'This was not found. It may have been deleted.' : r.status === 429 ? 'The free daily limit of the database was reached. Try again tomorrow.' : `The database answered with an error (${r.status}).`; throw e;

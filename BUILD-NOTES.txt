@@ -1,4 +1,4 @@
-My Assistant for PC 0.12.0 - full source (27 Dec 2026)
+My Assistant for PC 0.12.1 - full source (27 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -59,3 +59,12 @@ src/calend.js = rules (typed events in English and Tagalog, overlaps, DGA dates,
 DGA app 0.3.10: projects.due_date (due_time) is one date for both Due and Follow Up; the OZ Steel twin has a copy, so it is shown once. dashboard_events: title, event_date, event_time, end_date, end_time, kind "reminder", owner_id (null = whole team), recurrence_label; repeats are saved as one row a day.
 With a PIN, Calendar on Work hides Google events, bills and birthdays until the PIN is typed. bt() makes type="button", so a button inside a form never submits it.
 Tests only: MA_G_API (one stand-in server for Gmail and Calendar).
+
+0.12.1: NoteApp dates, the list of all dates (Calendar > List) and photos on dates.
+src/noteapp.js reads noteBirthdays and noteReminders (family and personal) of NoteApp, in the same Firebase project; kept 10 minutes. Never shown: deleted, done, in the vault, place reminders. times() repeats like ReminderTime in NoteApp.
+addBirthday() is the only thing written in NoteApp: the birthday, its history line, and for family the noteActivity line, exactly like BirthdayRepository.createQuiet and FamilyActivity.record. If NoteApp changes that code, change it here too.
+src/dates.js = the rules: merge() puts NoteApp's birthdays with the ones typed here (same name and date = once, from NoteApp), build() makes the list. A ref names a date: n:<NoteApp id>, g:<Google id, or the id of the series>, p:<this PC's id>.
+src/photos.js: copies in the "photos" folder of the user data folder (at most 1600 pixels, plus .t.jpg small ones), photos.json = which date, order, and which photo is used in which year. The person's own files are never touched. ui/dates.js turns photos upright and makes them smaller, because nativeImage ignores the camera's rotation.
+The page blocks inline styles, so the size of a photo in the paper is set with width and height; always the whole photo.
+FOR THE PHONE APP, keep the same: users/{uid}/datePhotos/{photo id} = type "photo", pc, ref, w, h, jpg (bytes, under 600 KB), updatedAt. users/{uid}/datePhotos/index-<pc> = type "index", pc, json: { ref: { name, kind, yearly, ids, useId, useYear } }.
+Which photo in year Y: i = place of useId in ids; if yearly, (i + Y - useYear) mod the number of ids; otherwise i. Both need a security rule: only the person's own uid. "Also show on my phone" off deletes this PC's copies.
