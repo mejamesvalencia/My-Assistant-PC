@@ -1,4 +1,4 @@
-My Assistant for PC 0.14.0 - full source (27 Dec 2026)
+My Assistant for PC 0.14.1 - full source (28 Dec 2026)
 Build: npm install, then npx electron-builder --win nsis --x64 --publish never
 Installers must be built on Windows (the Publish release button does this). NEVER give out an installer built on Linux: its uninstaller
 fails Windows' integrity check, and then the next version cannot install (this happened with 0.4.0).
@@ -100,3 +100,10 @@ Renewals: name and date only, in Calendar (kind "ren") and Home; left out when a
 src/likes.js: interests.json, interests-news.json. News: MyAnimeList, YGOrganization, and Google News by keywords (Bing News if it does not answer). Anime: AniList (30 requests a minute). Manga: MangaUpdates (newest chapter, no date for the next).
 Cards: tcgcsv.com, a daily copy of TCGplayer prices in US dollars; its rules: own User-Agent, at most once a day for the same data. Kayou and others are typed by hand.
 Tests only: MA_HELLO (yes, no, none), MA_VAULT_IDLE, MA_CLIP. MA_NEWS_URL also stands in for the sources of likes.js.
+
+0.14.1: works with DGA app 0.3.11 (released 28 Dec 2026) and 0.3.12 (import, not released on that day). Column names were checked in the installed 0.3.11.
+Priority: projects.priority_level / oz_priority_level (0 none, 1 Priority, 2 Urgent, 3 Needed Today); is_urgent = level 2 or 3. is_priority does not exist. D.projects() adds p.level for the active side. job.json is unchanged: priority = 1, urgent = 2, never 3.
+Optional columns are asked in groups (GROUPS in src/dga.js); a missing group is left out and tried again on the next fresh read, so a database update is seen without a restart.
+Imported projects (projects.imported_at filled): Records never adds a row for them. From the import day on, their own row is filled as usual. created_at is the received date there, so never use it to find what is new. No row found, or a revision that may already be typed = To check.
+est_dates {rec, sal, cli, app}: a date is estimated only while it is still that same day. Timeline and Insights show ~ and "about".
+Stop reasons: timer_reasons (entry_id = project_time_entries.id, reason = urgent, other_job, waiting_info, waiting_review, meeting). Shown as "Drafter chose" in Insights and in the Boss brief. If the table cannot be read, nothing is shown.

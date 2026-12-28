@@ -16,7 +16,7 @@ async function sheet() {
 }
 async function read() {
   await env.need(); const s = get(), tests = [...new Set([...s.tests, ...env.tests()])]; if (tests.length !== s.tests.length) put({ tests }); const [projects, revisions, additions, sh] = await Promise.all([D.projects(true), D.revisions(true), { ...Q.PARTS, ...s.parts }.add ? D.additions() : [], sheet()]);
-  if (!D.dated()) throw new Error('The dates could not be read from the DGA app, so nothing is written.'); if (!additions) soft.A = 'The “+” additional changes could not be read from the DGA app, so they are not filled.'; last = Q.plan({ projects, revisions, additions, sheet: sh.v, st: get() }); put({ at: Date.now(), err: '', title: sh.title, fake: last.fake, names: { ...get().names, ...last.know } }); return sh;
+  if (!D.dated()) throw new Error('The dates could not be read from the DGA app, so nothing is written.'); if (!additions) soft.A = 'The “+” additional changes could not be read from the DGA app, so they are not filled.'; last = Q.plan({ projects, revisions, additions, sheet: sh.v, st: get() }); put({ at: Date.now(), err: '', title: sh.title, fake: last.fake, names: { ...get().names, ...last.know }, ...(last.nojn.length ? { nojn: [...get().nojn, ...last.nojn] } : {}) }); return sh;
 }
 // Reads again just before writing, so a row someone typed a moment ago is seen. "picks" = null means everything that is old enough.
 async function write(picks, auto) {

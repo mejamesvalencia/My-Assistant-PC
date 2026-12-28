@@ -36,14 +36,14 @@ function home(list, revs, breaks, now = new Date()) {
   for (const p of leaf) {
     if (p.zone === 'archive' || p.zone === 'on_hold') continue; const r = round(p, R, now, breaks), f = face(p), appr = !!ch(p, 'client_approved'), hit = [];
     if (r.state === 'draft') drafting.add(f.root);
-    if (ch(p, 'is_urgent') && (r.state !== 'client' || appr)) hit.push(['urgent', `Urgent, ${r.state === 'client' ? 'approved by the client' : line(r)}`]);
+    if (ch(p, 'is_urgent') && (r.state !== 'client' || appr)) hit.push(['urgent', `${p.level === 3 ? 'Needed Today' : 'Urgent'}, ${r.state === 'client' ? 'approved by the client' : line(r)}`]);
     if (r.drafting > 15 && ['draft', 'pending'].includes(r.state)) hit.push(['over', r.state === 'draft' ? `Drafting for ${days(r.drafting)}` : `Received ${days(r.drafting)} ago, not started`]);
-    if (hit.length) rows.push({ ...f, hit, n: r.drafting || r.withSales || 0 });
+    if (hit.length) rows.push({ ...f, hit, top: p.level === 3 && hit[0][0] === 'urgent' ? 1 : 0, n: r.drafting || r.withSales || 0 });
     const top = by.get(f.root) || p; if (!p.jn && !top.jn && p.zone !== 'others' && p.project_type !== 'other' && !jn.has(f.root)) { const d = K.workdays(either(top, 'received_at') || top.created_at, now, breaks); jn.set(f.root, { ...face(top), hit: [['jn', `Received ${days(d)} ago`]], n: d }); }
   }
   for (const [root, x] of jn) { const same = rows.filter((y) => y.root === root); if (same.length) same[0].hit.push(['jn', 'No JN yet']); else rows.push(x); }
   const W = K.week(now);
-  return { rows: rows.sort((a, b) => ['urgent', 'over', 'jn'].indexOf(a.hit[0][0]) - ['urgent', 'over', 'jn'].indexOf(b.hit[0][0]) || b.n - a.n), week: { name: W.name, ...counts(list, R, W.from, W.to), drafting: drafting.size } };
+  return { rows: rows.sort((a, b) => ['urgent', 'over', 'jn'].indexOf(a.hit[0][0]) - ['urgent', 'over', 'jn'].indexOf(b.hit[0][0]) || (b.top || 0) - (a.top || 0) || b.n - a.n), week: { name: W.name, ...counts(list, R, W.from, W.to), drafting: drafting.size } };
 }
 const fold = (s) => String(s || '').toLowerCase().replace(/[’'`]/g, '').replace(/[^a-z0-9/]+/g, ' ').trim();
 function search(list, q) {
@@ -53,7 +53,7 @@ function search(list, q) {
 }
 function one(list, revs, id, breaks, now = new Date()) {
   const fam = family(list, id), p = fam.find((x) => x.id === id); if (!p) throw new Error('This project was not found in the DGA app.'); const R = copies(revs, list), split = kids(fam, p), r = round(p, R, now, breaks);
-  return { ...face(p), status: status(p) + (split ? ', split into parts' : ''), drafter: DR[ch(p, 'assigned_drafter')] || ch(p, 'assigned_drafter') || '', sales: p.salesperson || '', due: p.due_date || '', pages: ch(p, 'page_count') || null, items: ch(p, 'item_count') || null, urgent: !!ch(p, 'is_urgent'), received: either(p, 'received_at') || p.created_at, round: split ? null : r, line: split || ['archive', 'hold'].includes(r.state) ? '' : line(r), parts: fam.filter((x) => x.id !== p.id && !x.partial_merged_at).map((x) => ({ id: x.id, name: x.partial_name || 'Main project' })) };
+  return { ...face(p), status: status(p) + (split ? ', split into parts' : ''), drafter: DR[ch(p, 'assigned_drafter')] || ch(p, 'assigned_drafter') || '', sales: p.salesperson || '', due: p.due_date || '', pages: ch(p, 'page_count') || null, items: ch(p, 'item_count') || null, urgent: !!ch(p, 'is_urgent'), level: p.level || 0, received: either(p, 'received_at') || p.created_at, round: split ? null : r, line: split || ['archive', 'hold'].includes(r.state) ? '' : line(r), parts: fam.filter((x) => x.id !== p.id && !x.partial_merged_at).map((x) => ({ id: x.id, name: x.partial_name || 'Main project' })) };
 }
 // One list from the revision dates, the moves and the recorded changes, newest first. "main" = the lines that explain a delay.
 function history(list, revs, id, { moves, changes }) {

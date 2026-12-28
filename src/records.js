@@ -99,15 +99,19 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
   const names = st.names || {}, know = {}; // know = rows recognised this time, remembered so that a later change of a title or description does not lose them
   const GONE = ['gone', 'Its row is not in the sheet any more', 'The app added it before. It does not add it again by itself.'];
 
+  // Imported projects (DGA app 0.3.12, projects.imported_at) came FROM this sheet: never a new row. Only what happens from the import day on is filled in their own row.
+  // The dates in the import file are older than that day, so they are not news. A part or OZ Steel project made later has no imported_at and follows the normal rules.
+  const impAt = (p) => ms(p.imported_at), from = (p) => { if (!impAt(p)) return since; const d = new Date(impAt(p)); d.setHours(0, 0, 0, 0); return Math.max(since, +d); }, movedAt = (p) => (impAt(p) ? Math.max(since, impAt(p) + 10 * 60000) : since), nojn = projects.filter((p) => impAt(p) && !txt(p.jn) && !noJn.has(p.id)).map((p) => p.id); // a JN typed later is still filled
   // PROJECTS. A split project counts by its parts. OZ steel only and Others have their own tabs.
   for (const p of H.leaves(projects)) {
     if (test(p) || other(p) || ozOnly(p) || has(st.done, 'O|' + p.id)) continue; // an Others job that became a revision stays in OTHERS
-    const key = 'P|' + p.id, u = unit('P', p, key), made = ms(p.created_at), rec = got(p), { sales, sent } = round(p), appr = !on.proc ? null : p.client_approved ? p.client_approved_at : p.is_oz && p.oz_client_approved ? p.oz_client_approved_at : null, gone = on.proc && cancelled(p) && !p.client_approved_at && !p.oz_client_approved_at, moved = ms(p.zone_changed_at) >= since;
-    const born = made >= since, isNew = born && ms(rec) >= since - GRACE, eS = ms(sales) >= since, eC = ms(sent) >= since, eP = ms(appr) >= since, eX = gone && moved, back = on.proc && p.zone !== 'archive' && moved, jnLate = !!txt(p.jn) && (isNew || noJn.has(p.id)), any = eS || eC || eP;
+    const key = 'P|' + p.id, u = unit('P', p, key), made = ms(p.created_at), rec = got(p), { sales, sent } = round(p), appr = !on.proc ? null : p.client_approved ? p.client_approved_at : p.is_oz && p.oz_client_approved ? p.oz_client_approved_at : null, gone = on.proc && cancelled(p) && !p.client_approved_at && !p.oz_client_approved_at, moved = ms(p.zone_changed_at) >= movedAt(p), imp = !!impAt(p), new0 = from(p);
+    const born = !imp && made >= since, isNew = born && ms(rec) >= since - GRACE, eS = ms(sales) >= new0, eC = ms(sent) >= new0, eP = ms(appr) >= new0, eX = gone && moved, back = on.proc && p.zone !== 'archive' && moved, jnLate = !!txt(p.jn) && (isNew || noJn.has(p.id)), any = eS || eC || eP;
     if (!born && !any && !eX && !back && !jnLate) continue; if (has(st.left, key)) continue; if (p.zone === 'archive' && !sales && !sent && !has(st.done, key) && !eP && !eX) continue;
     if (!u.jn && !u.aq) { if (isNew && !gone) bad(u, 'nonum', 'No AQ# or JN yet', `${p.address || p.title || ''} waits until one is typed in the DGA app`); continue; }
     const f = findP(u), allow = has(st.allow, key), was = has(st.done, key); if (f.why && !(allow && !was)) { if (isNew || any || eX) bad(u, f.why, isNew && !gone ? 'May already be in the sheet' : 'Row not clear', f.text, { row: f.r.row, add: isNew && !gone && !was && f.why !== 'many' }); continue; }
     if (!f.row && was) { bad(u, ...GONE); continue; } if (!f.row && gone && !allow && !sales && !sent) continue; // cancelled before it had a row: nothing to mark
+    if (!f.row && imp) { if (any || eX || jnLate) bad(u, 'improw', 'Its row was not found', `${p.address || ''} was imported from this sheet, so the app does not add a row. Find its row and check the AQ# or JN there.`); continue; }
     if (!f.row && !isNew && !allow) { if (born || any) bad(u, 'norow', born ? 'Received before filling was turned on' : 'No row for this project', `${p.address || ''} · ${born ? 'received ' + weekOf(rec) : eP ? 'approved ' + weekOf(appr) : eC ? 'sent to client ' + weekOf(sent) : eS ? 'sent to sales ' + weekOf(sales) : 'JN added'}. Add its row by hand, or press Add a row.`, { add: true }); continue; }
     if (f.row && back && /^cancel/i.test(at(f.row.r, TAB.P.proc))) bad(u, 'back', 'Back in work, but marked as cancelled', `Row ${f.row.row} says ${at(f.row.r, TAB.P.proc)} under PROCESSED. Clear that cell, and type x again if it is still pending.`, { row: f.row.row });
     if (f.row && !isNew && !any && !eX && !jnLate) continue;
@@ -122,6 +126,7 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
 
   // REVISIONS. Rev01 and up, then the "+" additional changes. The description is exactly what the drafter typed in the DGA app.
   const when = (r) => r.received_at || r.created_at, revOk = (p) => p && !test(p) && !p.partial_merged_at && !other(p) && !ozOnly(p), rvOf = (n) => 'Rev' + String(n).padStart(2, '0');
+  const openR = (x) => !!(at(x.r, TAB.R.x) || at(x.r, TAB.R.s)) && !at(x.r, TAB.R.sent); // still pending in the sheet
   const revs = R.filter((r) => r.rev_no > 0 && by.has(r.project_id)).sort((a, b) => ms(when(a)) - ms(when(b)) || a.rev_no - b.rev_no), top = new Map(revisions.map((r) => [r.id, r]));
   // A "+" has its own dates only when an Admin typed them. Without them it goes out with its revision, when that was sent after the "+" was received.
   const after = (a, r, k) => a[k] || (r[k] && ms(r[k]) >= ms(when(a)) ? r[k] : null);
@@ -138,7 +143,7 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
       if (old) rv = old; else { const twin = hit.find((x) => tight(x.revRaw).startsWith(tight(base)) && !taken.has(x.revRaw) && r.description && fold(at(x.r, 'I')) === fold(r.description)); if (twin) rv = twin.revRaw; else for (let n = 2; taken.has(rv) || hit.some(is); n++) rv = base + n; } taken.add(rv);
     }
     u.no += ' ' + rv; if (!num0) { if (!gone) bad(u, 'nonum', 'No AQ# or JN yet', 'It waits until one is typed in the DGA app'); continue; }
-    const wk = weekNo(weekOf(rec)), rv1 = hit.filter((x) => (r.up ? tight(x.revRaw) === tight(rv) : x.rev === r.rev_no)), blank = hit.filter((x) => x.rev === null && !x.revRaw && !used.has(x.row) && x.week !== null && !(r.up && r.up.description && fold(at(x.r, 'I')) === fold(r.up.description) && fold(r.up.description) !== fold(r.description))), said = r.description ? blank.filter((x) => fold(at(x.r, 'I')) === fold(r.description) && Math.abs(x.week - wk) < 3.5) : [], close = blank.filter((x) => Math.abs(x.week - wk) < 1.6), twins = [...revs, ...plus].filter((y) => y.id !== r.id && y.project_id === r.project_id && Math.abs(weekNo(weekOf(when(y))) - wk) < 1.6).length;
+    const wk = weekNo(weekOf(rec)), rvAll = hit.filter((x) => (r.up ? tight(x.revRaw) === tight(rv) : x.rev === r.rev_no)), imp = !r.up && !!impAt(p), rv1 = imp ? rvAll.filter((x) => x.week === null || Math.abs(x.week - wk) < 3.5 || openR(x) || [[TAB.R.sent, r.sent_at], [TAB.R.sales, r.sales_at]].some(([c, t]) => t && at(x.r, c) === weekOf(t))) : rvAll, blank = hit.filter((x) => x.rev === null && !x.revRaw && !used.has(x.row) && x.week !== null && !(r.up && r.up.description && fold(at(x.r, 'I')) === fold(r.up.description) && fold(r.up.description) !== fold(r.description))), said = r.description ? blank.filter((x) => fold(at(x.r, 'I')) === fold(r.description) && Math.abs(x.week - wk) < 3.5) : [], close = blank.filter((x) => Math.abs(x.week - wk) < 1.6), twins = [...revs, ...plus].filter((y) => y.id !== r.id && y.project_id === r.project_id && Math.abs(weekNo(weekOf(when(y))) - wk) < 1.6).length;
     const exact = rv1.length > 1 ? rv1.filter((x) => x.part === u.part) : rv1; let row = exact.length === 1 ? exact[0] : said.length === 1 ? said[0] : null; const allow = has(st.allow, key), done = has(st.done, key) || has(names, key);
     if (!row && close.length === 1 && !twins && !allow && !rv1.length && Math.abs(close[0].week - wk) < 0.5) row = close[0];
     if (gone && !row && !r.sales_at) continue; if (!row && !isNew && !eS && !eC) continue;
@@ -146,6 +151,8 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
       if (rv1.length > 1) { bad(u, 'many', 'Row not clear', `Rows ${lab(rv1)} all have this number and ${rv}.`, { row: rv1[0].row }); continue; }
       if (close.length) { bad(u, 'maybe', isNew ? 'May already be in the sheet' : 'Row not clear', `Row${close.length > 1 ? 's' : ''} ${lab(close)} ha${close.length > 1 ? 've' : 's'} the same number at about the same time, without a Rev. Type ${rv} in the Rev# column of the right row (it is a hidden column).`, { row: close[0].row, add: isNew && !done }); continue; }
       if (done) { bad(u, ...GONE); continue; }
+      // An imported project starts again at Rev00 in the DGA app, so its next revision may be one the team already typed, under another Rev.
+      if (imp) { const old = [...new Set([...hit.filter(openR), ...rvAll])].filter((x) => !used.has(x.row)); if (old.length) { bad(u, 'imprev', 'May already be in the sheet', `This project was imported, and row${old.length > 1 ? 's' : ''} ${lab(old)} in REVISIONS ${old.length > 1 ? 'have' : 'has'} the same number. If one of them is this revision, type ${rv} in the Rev# column of that row (it is a hidden column), and the app fills the rest. If not, press Add a row.`, { row: old[0].row, add: true }); continue; } }
       if (!isNew) { bad(u, 'norow', `No row for this ${what}`, `${eC ? 'Sent to client ' + weekOf(r.sent_at) : 'Sent to sales ' + weekOf(r.sales_at)}. Add its row by hand, or press Add a row.`, { add: true }); continue; }
     }
     if (row) { used.add(row.row); if (r.up && at(row.r, TAB.R.rev)) know[key] = { rev: rv }; } if (!row && !txt(r.description)) { if (now - made > 10 * 60000) bad(u, 'nodesc', `${what[0].toUpperCase() + what.slice(1)} has no description`, 'It waits until the drafter types one in the DGA app'); continue; }
@@ -171,7 +178,7 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
       const m = free.filter((r) => u.nearW(r, 1.6) && !u.clash(r) && (u.sameNo(r) || alike(at(r.r, T.desc), titleOf(k, u.p)))); return m.length ? { why: 'maybe', text: `Row${m.length > 1 ? 's' : ''} ${lab(m)} ha${m.length > 1 ? 've' : 's'} almost the same title or the same number, from about the same week. If it is this job, make its title the same as in the DGA app, and the app fills the rest.`, r: m[0] } : {};
     }
     for (const u of list) {
-      const p = u.p, key = u.key, made = ms(p.created_at), rec = got(p), { sales, sent } = round(p), was = has(st.done, key) || has(names, key), allow = has(st.allow, key), born = made >= since, isNew = born && (ms(rec) >= since - GRACE || was), eS = ms(sales) >= since, eC = ms(sent) >= since, gone = cancelled(p) && !sent, eX = gone && ms(p.zone_changed_at) >= since, name = titleOf(k, p), kind = k === 'O' ? 'Others' : 'OZ Steel job';
+      const p = u.p, key = u.key, made = ms(p.created_at), rec = got(p), { sales, sent } = round(p), was = has(st.done, key) || has(names, key), allow = has(st.allow, key), born = !impAt(p) && made >= since, isNew = born && (ms(rec) >= since - GRACE || was), eS = ms(sales) >= since, eC = ms(sent) >= since, gone = cancelled(p) && !sent, eX = gone && ms(p.zone_changed_at) >= since, name = titleOf(k, p), kind = k === 'O' ? 'Others' : 'OZ Steel job';
       if ((!born && !eS && !eC && !eX) || has(st.left, key)) continue; if (p.zone === 'archive' && !sales && !sent && !was && !eX) continue;
       const f = find(u); if (f.why && !(allow && !was)) { if (!gone) bad(u, f.why, isNew || born ? 'May already be in the sheet' : 'Row not clear', f.text, { row: f.r.row, add: born && !was && f.why === 'maybe' }); continue; }
       if (f.row) know[key] = { desc: at(f.row.r, T.desc), week: at(f.row.r, T.week) };
@@ -187,7 +194,7 @@ function plan({ projects, revisions: raw, additions, sheet, st, now = Date.now()
     }
   }
   if (on.others) jobs('O', (p) => other(p) && !ozOnly(p)); if (on.oz) jobs('S', ozOnly);
-  wait.sort((a, b) => a.born - b.born); return { wait, check, fake, know };
+  wait.sort((a, b) => a.born - b.born); return { wait, check, fake, know, nojn };
 }
 // The person's own changes to a line. Only the boxes shown can change, and each is checked.
 function edited(it, edits) {

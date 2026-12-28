@@ -3,9 +3,14 @@
 const URL_ = process.env.MA_DGA_URL || 'https://mbbgpltectzrxtxfkkqf.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1iYmdwbHRlY3R6cnh0eGZra3FmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA0NDgyOTcsImV4cCI6MjEwNjAyNDI5N30.57I-coKZYSfvXwztMvrvuzjxrhUdzOp5ZIDE4OX5R7w';
 let store, sess = null, cache = null, renewing = null;
 const COLS = 'id,jn,aq_jn,title,builder,address,builder_address,zone,stage,project_type,is_urgent,partial_name,partial_root,partial_channels,partial_merged_at,sort_order,archive_reason,created_at';
-// Dates and counts for Home, Projects and Tools (DGA app 0.3.10). If the database does not have them, or the Priority mark, it is asked again without.
-const MORE = ',received_at,oz_received_at,date_sent_to_sales,oz_date_sent_to_sales,date_sent_to_client,oz_date_sent_to_client,zone_changed_at,is_oz,is_dga,active_channel,oz_is_urgent,client_approved,oz_client_approved,assigned_drafter,oz_assigned_drafter,due_date,item_count,oz_item_count,page_count,oz_page_count,production_item_count,oz_production_item_count,salesperson,client_approved_at,oz_client_approved_at', PP = ',partial_parent', IP = ',is_priority', DT = ',due_time';
-const ASK = [COLS + MORE + DT + PP + IP, COLS + MORE + DT + PP, COLS + MORE + PP + IP, COLS + MORE + PP, COLS + MORE + IP, COLS + MORE, COLS + IP, COLS]; let ask = 0;
+// Dates and counts for Home, Projects and Tools (DGA app 0.3.10). If the database does not have a group of these, it is asked again without that group.
+const MORE = ',received_at,oz_received_at,date_sent_to_sales,oz_date_sent_to_sales,date_sent_to_client,oz_date_sent_to_client,zone_changed_at,is_oz,is_dga,active_channel,oz_is_urgent,client_approved,oz_client_approved,assigned_drafter,oz_assigned_drafter,due_date,item_count,oz_item_count,page_count,oz_page_count,production_item_count,oz_production_item_count,salesperson,client_approved_at,oz_client_approved_at';
+// Optional groups, each from its own DGA app update: Priority levels (0.3.11: 0 none, 1 Priority, 2 Urgent, 3 Needed Today) and the import from the records sheet (0.3.12). A missing imported_at means "not imported".
+const GROUPS = { more: MORE, due: ',due_time', parent: ',partial_parent', level: ',priority_level,oz_priority_level', imp: ',imported_at,import_id,est_dates' }; let lack = new Set();
+const asked = () => COLS + Object.keys(GROUPS).filter((g) => !lack.has(g)).map((g) => GROUPS[g]).join('');
+// Which group to leave out: the one that holds the column the database named, or else the first one left.
+const without = (msg) => { const left = Object.keys(GROUPS).filter((g) => !lack.has(g)), names = String(msg).match(/[a-z_]+/g) || []; return left.find((g) => GROUPS[g].split(',').some((c) => c && names.includes(c))) || left.pop(); };
+const levelOf = (p, oz) => { const k = oz ? 'oz_' : '', v = p[k + 'priority_level']; return v == null ? (p[k + 'is_urgent'] ? 2 : 0) : Math.max(0, Math.min(3, Number(v) || 0)); };
 async function call(path, opt = {}, token) {
   let r; try { r = await fetch(URL_ + path, { ...opt, signal: AbortSignal.timeout(20000), headers: { apikey: KEY, 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || KEY), ...(opt.headers || {}) } }); } catch (_e) { throw new Error('Could not reach the DGA database. Check your internet connection.'); }
   const j = await r.json().catch(() => null); if (!r.ok) { const e = new Error((j && (j.error_description || j.msg || j.message)) || 'The DGA database answered with an error (' + r.status + ').'); e.status = r.status; throw e; }
@@ -27,8 +32,9 @@ async function signIn(email, password) { sess = null; cache = null; revCache = n
 async function signOut() { const t = sess && sess.access; drop(); if (t) await call('/auth/v1/logout?scope=local', { method: 'POST' }, t).catch(() => {}); return { on: false }; }
 async function projects(fresh) {
   if (!fresh && cache && Date.now() - cache.t < 60000) return cache.v;
-  const out = []; for (let i = 0; i < 100; i++) { let p; for (;;) { try { p = await call(`/rest/v1/projects?select=${ASK[ask]}&is_draft=eq.false&deleted_at=is.null&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); break; } catch (e) { if (e.status !== 400 || ask === ASK.length - 1) throw e; ask++; i = 0; out.length = 0; } } out.push(...p); if (p.length < 1000) break; }
-  cache = { t: Date.now(), v: out }; return out;
+  if (fresh || !cache || Date.now() - cache.t > 600000) lack = new Set(); // a database update may have been run meanwhile
+  const out = []; for (let i = 0; i < 100; i++) { let p; for (;;) { try { p = await call(`/rest/v1/projects?select=${asked()}&is_draft=eq.false&deleted_at=is.null&order=created_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); break; } catch (e) { if (e.status !== 400 || lack.size === Object.keys(GROUPS).length) throw e; lack.add(without(e.message)); i = 0; out.length = 0; } } out.push(...p); if (p.length < 1000) break; }
+  out.forEach((p) => { p.level = levelOf(p, p.active_channel === 'oz'); }); cache = { t: Date.now(), v: out }; return out;
 }
 // Every revision row: when it was received, sent to sales and sent to the client.
 let revCache = null;
@@ -56,13 +62,13 @@ async function dueMoves(fresh) {
   try { for (let i = 0; i < 20; i++) { const p = await call(`/rest/v1/project_change_log?select=*&action=ilike.*due%20date*&order=changed_at.asc,id.asc&limit=1000&offset=${i * 1000}`, {}, await token()); out.push(...p); if (p.length < 1000) break; } } catch (e) { if (!e.status) throw e; return null; }
   dueCache = { t: Date.now(), v: out }; return out;
 }
-// For Insights: the saved timer records, the people, their leave (dates only, never the note) and every move. A list that cannot be read is null.
+// For Insights: the saved timer records, the people, their leave (dates only, never the note), every move, and why a time was stopped (DGA app 0.3.11, timer_reasons). A list that cannot be read is null.
 let insCache = null;
 async function activity(fresh) {
   if (!fresh && insCache && Date.now() - insCache.t < 60000) return insCache.v;
   const all = async (t, cols, by) => { const out = []; try { for (let i = 0; i < 200; i++) { const p = await call(`/rest/v1/${t}?select=${cols}&order=${by}&limit=1000&offset=${i * 1000}`, {}, await token()); out.push(...p); if (p.length < 1000) break; } } catch (e) { if (!e.status || e.status >= 500 || e.status === 401 || e.status === 429) throw e; return null; } return out; };
-  const [entries, people, leave, moves] = await Promise.all([all('project_time_entries', 'id,project_id,drafter_id,started_at,ended_at,duration_seconds', 'started_at.asc,id.asc'), all('profiles', 'id,full_name,drafter_key', 'id.asc'), all('leave_records', 'id,user_id,start_date,end_date', 'start_date.asc,id.asc'), all('project_transfers', 'id,project_id,to_label,transferred_at', 'transferred_at.asc,id.asc')]);
-  const v = { entries, people, leave, moves }; insCache = { t: Date.now(), v }; return v;
+  const [entries, people, leave, moves, reasons] = await Promise.all([all('project_time_entries', 'id,project_id,drafter_id,started_at,ended_at,duration_seconds', 'started_at.asc,id.asc'), all('profiles', 'id,full_name,drafter_key', 'id.asc'), all('leave_records', 'id,user_id,start_date,end_date', 'start_date.asc,id.asc'), all('project_transfers', 'id,project_id,to_label,transferred_at', 'transferred_at.asc,id.asc'), all('timer_reasons', '*', 'entry_id.asc')]);
+  const v = { entries, people, leave, moves, reasons }; insCache = { t: Date.now(), v }; return v;
 }
 // The DGA app's own calendar (0.3.10): the team's events, and this person's own ones. A repeated event is saved as one row a day. null = it cannot be read.
 let evCache = null;
@@ -93,4 +99,4 @@ function match(list, { jn, aq, address }) {
   }
   return out.sort((a, b) => b.n - a.n || (a.zone === 'archive') - (b.zone === 'archive')).slice(0, 8);
 }
-module.exports = { dated: () => ASK[ask].includes(MORE), projects, revisions, additions, dueMoves, activity, events, full, trail, dig, init: (s) => { store = s; }, status, signIn, signOut, folderOf, uid: () => (sess ? sess.uid : null), find: async (q) => ({ items: match(await projects(q.fresh), q) }), pending: async (fresh) => ({ items: (await projects(fresh)).filter((p) => p.zone === 'new_project' && !p.partial_merged_at && !(!p.partial_root && (p.partial_channels || []).length)).sort((a, b) => ((x, y) => x - y)(a.sort_order != null ? a.sort_order : Date.parse(a.created_at) || 0, b.sort_order != null ? b.sort_order : Date.parse(b.created_at) || 0)).map((p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', urgent: !!p.is_urgent, priority: !!p.is_priority })), ready: ASK[ask].includes('is_priority') }), match, addr };
+module.exports = { dated: () => !lack.has('more'), projects, revisions, additions, dueMoves, activity, events, full, trail, dig, init: (s) => { store = s; }, status, signIn, signOut, folderOf, uid: () => (sess ? sess.uid : null), find: async (q) => ({ items: match(await projects(q.fresh), q) }), pending: async (fresh) => ({ items: (await projects(fresh)).filter((p) => p.zone === 'new_project' && !p.partial_merged_at && !(!p.partial_root && (p.partial_channels || []).length)).sort((a, b) => ((x, y) => x - y)(a.sort_order != null ? a.sort_order : Date.parse(a.created_at) || 0, b.sort_order != null ? b.sort_order : Date.parse(b.created_at) || 0)).map((p) => ({ id: p.id, root: p.partial_root || p.id, jn: p.jn || '', aq: p.aq_jn || '', part: p.partial_name || '', address: p.address || p.builder_address || p.title || '', level: p.level, urgent: p.level >= 2, priority: p.level === 1 })), ready: !lack.has('level') }), match, addr };
